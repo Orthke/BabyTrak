@@ -35,6 +35,7 @@ import { useBaby } from '../context/BabyContext.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { Breast, CupStraw, Droplet, DropletHalf, Diaper, GraphUp, Rulers } from '../icons.jsx';
 import CaregiverDashboard from './CaregiverDashboard.jsx';
+import { FilterMenu, useToggleSet } from '../components/EntryFilter.jsx';
 
 // CSS-var references (not hardcoded hex) so every chart color follows the
 // light/dark theme automatically, same as the rest of the app.
@@ -51,6 +52,16 @@ const COLORS = {
   weight: 'var(--c-measure)',
   length: 'var(--c-sleep)',
 };
+
+// Series on the volume chart that its filter can switch on and off. Hidden
+// choices persist (localStorage) so a decluttered chart stays that way.
+const VOLUME_SERIES = [
+  { key: 'bottle', label: 'Bottle fed', color: COLORS.bottle, Icon: CupStraw },
+  { key: 'pump', label: 'Pumped', color: COLORS.pump, Icon: DropletHalf },
+  { key: 'bottleAvg', label: 'Bottle 7-day avg', color: COLORS.bottle, Icon: GraphUp },
+  { key: 'pumpAvg', label: 'Pumped 7-day avg', color: COLORS.pump, Icon: GraphUp },
+];
+const VOLUME_SERIES_KEYS = VOLUME_SERIES.map((v) => v.key);
 
 // "Jun 28" — short calendar label for growth-chart x-axis ticks and tooltips.
 const shortDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -112,23 +123,47 @@ function GrowthTooltip({ active, payload }) {
 // Tooltip for the volume chart. Reads the row directly instead of the series
 // payload, so splitting each line into solid + dashed halves doesn't surface as
 // duplicate (or null) entries.
-function VolumeTooltip({ active, payload, volumeUnit, todayKey }) {
+// Only series switched on in the chart's filter (`shown`) are listed.
+function VolumeTooltip({ active, payload, volumeUnit, todayKey, shown }) {
   if (!active || !payload?.length) return null;
   const row = payload[0].payload;
+  // One source's lines: its total, then its 7-day average — "7-day avg: 900 ml
+  // (+100)" against the total when both show, or a standalone colored line
+  // naming the source when the total itself is filtered out.
+  const source = (key, label, color, value, avg) => {
+    const showValue = shown.has(key);
+    const showAvg = shown.has(`${key}Avg`) && avg != null;
+    const delta = Math.round((value - avg) * 10) / 10;
+    const sign = delta > 0 ? '+' : delta < 0 ? '−' : '±';
+    return (
+      <>
+        {showValue && (
+          <div style={{ color }}>
+            {label}: {value} {volumeUnit}
+          </div>
+        )}
+        {showAvg &&
+          (showValue ? (
+            <div className="growth-tip-sub">
+              7-day avg: {avg} {volumeUnit} ({sign}
+              {Math.abs(delta)})
+            </div>
+          ) : (
+            <div style={{ color }}>
+              {label} 7-day avg: {avg} {volumeUnit}
+            </div>
+          ))}
+      </>
+    );
+  };
   return (
     <div className="growth-tip">
       <div className="growth-tip-date">
         {row.label}
         {row.date === todayKey ? ' · so far today' : ''}
       </div>
-      <div style={{ color: COLORS.bottle }}>
-        Bottle fed: {row.bottleMl} {volumeUnit}
-        {row.bottleAvg != null && ` · 7-day avg ${row.bottleAvg} ${volumeUnit}`}
-      </div>
-      <div style={{ color: COLORS.pump }}>
-        Pumped: {row.pumpMl} {volumeUnit}
-        {row.pumpAvg != null && ` · 7-day avg ${row.pumpAvg} ${volumeUnit}`}
-      </div>
+      {source('bottle', 'Bottle fed', COLORS.bottle, row.bottleMl, row.bottleAvg)}
+      {source('pump', 'Pumped', COLORS.pump, row.pumpMl, row.pumpAvg)}
     </div>
   );
 }
@@ -262,6 +297,9 @@ function BabyDashboard() {
       .then((items) => setVolumes(dailyVolumes(items)))
       .catch(() => setVolumes(null));
   }, [selectedId]);
+
+  const volumeFilter = useToggleSet(VOLUME_SERIES_KEYS, 'babytrak.volumeSeries');
+  const shownVolume = volumeFilter.shown;
 
   const growth = buildGrowth(measurements, selectedBaby, weightUnit);
 
@@ -465,16 +503,16 @@ function BabyDashboard() {
           </div>
 
           <div className="chart-card">
-            <p className="chart-title">
-              Volume per day ({volumeUnit})
-              {todayIdx !== -1 && <span className="chart-sub"> — dashed: today so far</span>}
-            </p>
+            <div className="chart-head">
+              <p className="chart-title">Volume per day ({volumeUnit})</p>
+              <FilterMenu options={VOLUME_SERIES} compact label="Show series" {...volumeFilter} />
+            </div>
             <ResponsiveContainer width="100%" height={210}>
               <LineChart data={dailyVolume} margin={{ top: 4, right: 16, bottom: 0, left: -16 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                 <XAxis dataKey="label" tick={axisTickBold} interval="preserveStartEnd" />
                 <YAxis allowDecimals={false} tick={axisTick} />
-                <Tooltip content={<VolumeTooltip volumeUnit={volumeUnit} todayKey={today} />} />
+                <Tooltip content={<VolumeTooltip volumeUnit={volumeUnit} todayKey={today} shown={shownVolume} />} />
                 <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
                 {/* 7-day rolling averages: thin and translucent, drawn first so
                     the daily lines sit on top of them. A single-day view has one
@@ -486,6 +524,7 @@ function BabyDashboard() {
                     ['pumpAvg', COLORS.pump],
                   ].map(
                     ([key, color]) =>
+                      shownVolume.has(key) &&
                       dailyVolume[0][key] != null && (
                         <ReferenceLine
                           key={key}
@@ -497,66 +536,78 @@ function BabyDashboard() {
                         />
                       )
                   )}
-                <Line
-                  type="monotone"
-                  dataKey="bottleAvg"
-                  name="Bottle 7-day avg"
-                  stroke={COLORS.bottle}
-                  strokeWidth={2}
-                  strokeOpacity={0.45}
-                  dot={false}
-                  activeDot={false}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="pumpAvg"
-                  name="Pumped 7-day avg"
-                  stroke={COLORS.pump}
-                  strokeWidth={2}
-                  strokeOpacity={0.45}
-                  dot={false}
-                  activeDot={false}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="bottleDone"
-                  name="Bottle fed"
-                  stroke={COLORS.bottle}
-                  strokeWidth={3}
-                  dot={{ r: 3 }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="pumpDone"
-                  name="Pumped"
-                  stroke={COLORS.pump}
-                  strokeWidth={3}
-                  dot={{ r: 3 }}
-                />
+                {shownVolume.has('bottleAvg') && (
+                  <Line
+                    type="monotone"
+                    dataKey="bottleAvg"
+                    name="Bottle 7-day avg"
+                    stroke={COLORS.bottle}
+                    strokeWidth={2}
+                    strokeOpacity={0.45}
+                    dot={false}
+                    activeDot={false}
+                  />
+                )}
+                {shownVolume.has('pumpAvg') && (
+                  <Line
+                    type="monotone"
+                    dataKey="pumpAvg"
+                    name="Pumped 7-day avg"
+                    stroke={COLORS.pump}
+                    strokeWidth={2}
+                    strokeOpacity={0.45}
+                    dot={false}
+                    activeDot={false}
+                  />
+                )}
+                {shownVolume.has('bottle') && (
+                  <Line
+                    type="monotone"
+                    dataKey="bottleDone"
+                    name="Bottle fed"
+                    stroke={COLORS.bottle}
+                    strokeWidth={3}
+                    dot={{ r: 3 }}
+                  />
+                )}
+                {shownVolume.has('pump') && (
+                  <Line
+                    type="monotone"
+                    dataKey="pumpDone"
+                    name="Pumped"
+                    stroke={COLORS.pump}
+                    strokeWidth={3}
+                    dot={{ r: 3 }}
+                  />
+                )}
                 {/* Trailing partial day — same colors, dashed, hidden from the
                     legend so it reads as one series per source. The dots opt out
                     of the dash pattern they'd otherwise inherit from the line,
                     which would break up the marker outlines. */}
-                <Line
-                  type="monotone"
-                  dataKey="bottleToday"
-                  legendType="none"
-                  stroke={COLORS.bottle}
-                  strokeWidth={3}
-                  strokeDasharray="5 4"
-                  dot={{ r: 3, strokeDasharray: 'none' }}
-                  activeDot={{ strokeDasharray: 'none' }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="pumpToday"
-                  legendType="none"
-                  stroke={COLORS.pump}
-                  strokeWidth={3}
-                  strokeDasharray="5 4"
-                  dot={{ r: 3, strokeDasharray: 'none' }}
-                  activeDot={{ strokeDasharray: 'none' }}
-                />
+                {shownVolume.has('bottle') && (
+                  <Line
+                    type="monotone"
+                    dataKey="bottleToday"
+                    legendType="none"
+                    stroke={COLORS.bottle}
+                    strokeWidth={3}
+                    strokeDasharray="5 4"
+                    dot={{ r: 3, strokeDasharray: 'none' }}
+                    activeDot={{ strokeDasharray: 'none' }}
+                  />
+                )}
+                {shownVolume.has('pump') && (
+                  <Line
+                    type="monotone"
+                    dataKey="pumpToday"
+                    legendType="none"
+                    stroke={COLORS.pump}
+                    strokeWidth={3}
+                    strokeDasharray="5 4"
+                    dot={{ r: 3, strokeDasharray: 'none' }}
+                    activeDot={{ strokeDasharray: 'none' }}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>

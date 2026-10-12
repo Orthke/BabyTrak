@@ -49,9 +49,12 @@ function trackOrderKinds(scope) {
   ].filter((k) => !hidden.has(k));
 }
 
-// Top-right dropdown that toggles which kinds show in a timeline. The filter is
-// temporary (kept in component state, never persisted) so it resets on reload.
-export function FilterMenu({ kinds, shown, allSelected, active, onToggle, onToggleAll }) {
+// Top-right dropdown of toggleable options — which kinds show in a timeline,
+// which series show on a chart. `options` is [{ key, label, color, Icon }] and
+// `shown` the Set of enabled keys. `compact` renders the trigger as just the
+// funnel icon (for tight spots like a chart card's corner), labelled for screen
+// readers by `label`.
+export function FilterMenu({ options, shown, allSelected, active, onToggle, onToggleAll, compact = false, label = 'Filter' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -69,34 +72,36 @@ export function FilterMenu({ kinds, shown, allSelected, active, onToggle, onTogg
     <div className="filter-menu" ref={ref}>
       <button
         type="button"
-        className={`filter-btn ${active ? 'active' : ''}`}
+        className={`filter-btn ${compact ? 'compact' : ''} ${active ? 'active' : ''}`}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-label={compact ? label : undefined}
+        title={compact ? label : undefined}
         onClick={() => setOpen((o) => !o)}
       >
-        <FunnelIcon size={12} /> Filter
+        <FunnelIcon size={compact ? 14 : 12} />
+        {!compact && ` ${label}`}
       </button>
       <div className={`filter-pop ${open ? 'open' : ''}`} role="menu" aria-hidden={!open}>
         <button type="button" className="filter-all" onClick={onToggleAll}>
           {allSelected ? 'Deselect all' : 'Select all'}
         </button>
         <div className="filter-list">
-          {kinds.map((k) => {
-            const Icon = KIND_ICONS[k];
-            const on = shown.has(k);
+          {options.map(({ key, label: optionLabel, color, Icon }) => {
+            const on = shown.has(key);
             return (
               <button
-                key={k}
+                key={key}
                 type="button"
                 className={`filter-row ${on ? 'on' : ''}`}
                 role="menuitemcheckbox"
                 aria-checked={on}
-                onClick={() => onToggle(k)}
+                onClick={() => onToggle(key)}
               >
-                <span className="icon-tile filter-ico" style={tile(KIND_META[k].color)}>
+                <span className="icon-tile filter-ico" style={tile(color)}>
                   <Icon size={15} />
                 </span>
-                <span className="filter-label">{KIND_META[k].label}</span>
+                <span className="filter-label">{optionLabel}</span>
                 <span className="filter-check">{on && <Check size={16} />}</span>
               </button>
             );
@@ -105,6 +110,41 @@ export function FilterMenu({ kinds, shown, allSelected, active, onToggle, onTogg
       </div>
     </div>
   );
+}
+
+// Toggle state for a fixed list of option keys, kept in localStorage under
+// `storageKey` so the choice survives reloads (a view preference, not data).
+// Returns the Set of shown keys plus the props <FilterMenu> needs to drive it.
+export function useToggleSet(keys, storageKey) {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      return new Set(Array.isArray(saved) ? saved.filter((k) => keys.includes(k)) : []);
+    } catch {
+      return new Set();
+    }
+  });
+
+  const save = (next) => {
+    setHidden(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...next]));
+    } catch {
+      /* ignore unavailable storage */
+    }
+  };
+
+  const shown = new Set(keys.filter((k) => !hidden.has(k)));
+  const allSelected = shown.size === keys.length;
+  const onToggle = (key) => {
+    const next = new Set(hidden);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    save(next);
+  };
+  const onToggleAll = () => save(allSelected ? new Set(keys) : new Set());
+
+  return { shown, allSelected, active: !allSelected, onToggle, onToggleAll };
 }
 
 // Encapsulates the kind-filter state and its dropdown. Returns `showsItem(item)`
@@ -139,7 +179,7 @@ export function useKindFilter(isCaregiver) {
 
   const filterMenu = (
     <FilterMenu
-      kinds={filterKinds}
+      options={filterKinds.map((k) => ({ key: k, label: KIND_META[k].label, color: KIND_META[k].color, Icon: KIND_ICONS[k] }))}
       shown={shownKinds}
       allSelected={allSelected}
       active={filterActive}

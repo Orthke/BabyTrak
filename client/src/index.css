@@ -47,6 +47,16 @@
      legible regardless of the app theme, so it isn't tied to --c-text/--c-card. */
   --c-toast-bg: #20232e;
   --c-toast-text: #ffffff;
+  /* Text/icons on a solid --c-primary-fill (primary buttons, active tabs). */
+  --c-on-primary: #ffffff;
+
+  /* Surface effects. The defaults are "off" so the standard themes stay flat;
+     a theme with a stronger personality (Neon) turns them on. */
+  --bg-image: none; /* layered over --c-bg on the page body */
+  --surface-glow: 0 0 0 transparent; /* extra box-shadow on cards */
+  --btn-glow: 0 0 0 transparent; /* extra box-shadow on primary buttons */
+  --text-glow: none; /* text-shadow on the brand and card titles */
+  --icon-glow: none; /* filter on category / nav icons */
 
   --radius: 14px;
   --radius-sm: 10px;
@@ -73,7 +83,14 @@
             (brightened to >= 4.5:1 on the dark card), --c-primary-fill (the
             light primary, paired with white text), and --theme-tint (the hue
             the shared dark rule below tints the background and borders with).
-   Light --c-primary must also clear 4.5:1 against white. */
+   Light --c-primary must also clear 4.5:1 against white.
+
+   Optional, for themes that restyle more than the accent (see Neon): any
+   other :root token — surfaces (--c-card, --c-text, --c-muted), category
+   colors, --c-on-primary when the fill needs dark text, and the surface
+   effects (--bg-image, --surface-glow, --btn-glow, --text-glow,
+   --icon-glow). A dark block that sets --c-bg / --c-border itself must come
+   after the shared dark rule so it wins over the tint mix. */
 
 :root[data-theme='girl'] {
   --c-primary: #d6457f;
@@ -107,6 +124,24 @@
   --c-primary-soft: #e5f4f5;
   --c-bg: #f0f8f8;
   --c-border: #d3e9eb;
+}
+
+/* Neon: a full restyle rather than an accent swap. Glowing cards, buttons,
+   icons and titles over a magenta/cyan wash. Light mode is a bright,
+   blacklight-poster version. Dark mode is the real neon-sign look. */
+:root[data-theme='neon'] {
+  --c-primary: #b41ac4;
+  --c-primary-dark: #8e1299;
+  --c-primary-soft: #fbe8fd;
+  --c-bg: #fbf3ff;
+  --c-border: #f0b6f7;
+
+  --bg-image: radial-gradient(circle at 0% 0%, rgba(255, 43, 214, 0.16), transparent 45%),
+    radial-gradient(circle at 100% 100%, rgba(0, 229, 255, 0.18), transparent 50%);
+  --surface-glow: 0 0 0 1px rgba(214, 41, 230, 0.16), 0 6px 22px rgba(214, 41, 230, 0.16);
+  --btn-glow: 0 4px 18px rgba(180, 26, 196, 0.45);
+  --text-glow: 0 0 14px rgba(255, 43, 214, 0.35);
+  --icon-glow: drop-shadow(0 0 3px currentColor);
 }
 
 /* ============================== dark mode ============================= */
@@ -187,6 +222,50 @@
   --theme-tint: #3db0bd;
 }
 
+/* Neon, dark: near-black violet with cyan text accents and hot-magenta fills.
+   The fill is bright enough that it takes dark text (6.2:1). White would be
+   only 3.2:1. Category colors go full neon, all >= 5.9:1 on the card. */
+:root[data-color-scheme='dark'][data-theme='neon'] {
+  --c-card: #120b20;
+  --c-bg: #08050f;
+  --c-border: #3a1d5c;
+  --c-text: #f5ecff;
+  --c-muted: #b4a3d6;
+  --c-primary: #26e6ff;
+  --c-primary-fill: #ff2bd6;
+  --c-primary-dark: #d10fb0;
+  --c-on-primary: #12051c;
+  --theme-tint: #ff2bd6;
+  --c-toast-bg: #2a1745;
+
+  --c-breast: #ff4fa8;
+  --c-girl: #ff4fa8;
+  --c-bottle: #2ef2d0;
+  --c-both: #6fe3ea;
+  --c-pump: #b77bff;
+  --c-diaper: #ffb22e;
+  --c-med: #3dff8f;
+  --c-milestone: #ffe14d;
+  --c-sleep: #8f9bff;
+  --c-measure: #2bd9ff;
+  --c-temp: #ff5c5c;
+  --c-bp: #ff5fb0;
+  --c-sugar: #c48cff;
+  --c-period: #ff4d6d;
+  --c-symptom: #ff8a3d;
+  --c-wet: #4dabff;
+  --c-boy: #4dabff;
+  --c-dirty: #d9a06b;
+  --c-formula: #a99bff;
+
+  --bg-image: radial-gradient(circle at 10% -10%, rgba(255, 43, 214, 0.28), transparent 45%),
+    radial-gradient(circle at 110% 110%, rgba(38, 230, 255, 0.22), transparent 50%);
+  --surface-glow: 0 0 0 1px rgba(255, 43, 214, 0.35), 0 0 18px rgba(255, 43, 214, 0.18);
+  --btn-glow: 0 0 4px rgba(255, 43, 214, 0.9), 0 0 18px rgba(255, 43, 214, 0.6);
+  --text-glow: 0 0 10px rgba(38, 230, 255, 0.75);
+  --icon-glow: drop-shadow(0 0 5px currentColor);
+}
+
 /* Dark surfaces for the categorical per-medication chart series (caregiver
    dashboard) — same brightening treatment as the category colors above. */
 :root {
@@ -224,6 +303,8 @@ body,
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background: var(--c-bg);
+  background-image: var(--bg-image);
+  background-attachment: fixed;
   color: var(--c-text);
   -webkit-font-smoothing: antialiased;
 }
@@ -276,6 +357,7 @@ svg {
   font-weight: 800;
   letter-spacing: -0.4px;
   color: var(--c-primary);
+  text-shadow: var(--text-glow);
 }
 
 .app-main {
@@ -513,6 +595,12 @@ svg {
   font-weight: 700;
 }
 
+.nav-item.active svg,
+.icon-tile svg,
+.stat-card .stat-icon svg {
+  filter: var(--icon-glow);
+}
+
 .nav-item.active::before {
   content: '';
   position: absolute;
@@ -533,6 +621,7 @@ svg {
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 14px;
+  box-shadow: var(--surface-glow);
 }
 
 .section-title {
@@ -563,7 +652,7 @@ svg {
   border: 1px solid var(--c-border);
   border-radius: var(--radius);
   background: var(--c-card);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-sm), var(--surface-glow);
   cursor: pointer;
   text-align: left;
   color: var(--c-text);
@@ -1134,7 +1223,8 @@ input[type='time']::-webkit-datetime-edit {
 
 .btn-primary {
   background: var(--c-primary-fill);
-  color: white;
+  color: var(--c-on-primary);
+  box-shadow: var(--btn-glow);
 }
 
 .btn-primary:active {
@@ -1469,6 +1559,7 @@ input[type='time']::-webkit-datetime-edit {
   border: 1px solid var(--c-border);
   border-radius: var(--radius);
   margin-bottom: 9px;
+  box-shadow: var(--surface-glow);
 }
 
 .timeline-item.tappable {
@@ -1659,6 +1750,14 @@ input[type='time']::-webkit-datetime-edit {
 .filter-btn:hover {
   border-color: var(--c-primary);
   color: var(--c-text);
+}
+
+/* Icon-only trigger: a round funnel button. */
+.filter-btn.compact {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
 }
 
 /* Emphasize the button while a filter is narrowing the timeline. */
@@ -2110,7 +2209,7 @@ input[type='time']::-webkit-datetime-edit {
 
 .cal-cell.today .cal-num {
   background: var(--c-primary-fill);
-  color: white;
+  color: var(--c-on-primary);
 }
 
 /* One dot per kind logged that day, wrapping onto a second row if needed. */
@@ -2221,6 +2320,7 @@ input[type='time']::-webkit-datetime-edit {
   border: 1px solid var(--c-border);
   border-radius: var(--radius);
   padding: 15px;
+  box-shadow: var(--surface-glow);
 }
 
 .stat-card .stat-icon {
@@ -2246,6 +2346,7 @@ input[type='time']::-webkit-datetime-edit {
   border-radius: var(--radius);
   padding: 16px 8px 8px 0;
   margin-bottom: 14px;
+  box-shadow: var(--surface-glow);
 }
 
 .chart-card .chart-title {
@@ -2253,6 +2354,21 @@ input[type='time']::-webkit-datetime-edit {
   font-weight: 700;
   margin: 0 0 10px 16px;
   color: var(--c-text);
+  text-shadow: var(--text-glow);
+}
+
+/* Title row with a control (e.g. a series filter) pinned to the card's
+   top-right corner. */
+.chart-card .chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -6px 0 10px 16px;
+}
+
+.chart-card .chart-head .chart-title {
+  margin: 0;
 }
 
 .chart-card .chart-title .chart-sub {
@@ -2307,6 +2423,14 @@ input[type='time']::-webkit-datetime-edit {
   font-weight: 700;
 }
 
+/* Secondary line under a tooltip value (e.g. its 7-day average). */
+.growth-tip .growth-tip-sub {
+  color: var(--c-muted);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
 .growth-tip .growth-tip-date {
   color: var(--c-muted);
   font-weight: 600;
@@ -2339,7 +2463,7 @@ input[type='time']::-webkit-datetime-edit {
 
 .range-tabs button.active {
   background: var(--c-primary-fill);
-  color: white;
+  color: var(--c-on-primary);
   border-color: var(--c-primary-fill);
 }
 

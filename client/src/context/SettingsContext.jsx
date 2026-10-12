@@ -7,15 +7,17 @@ const KEY = 'babytrak.settings';
 //   timingMode: 'timer'|'manual', defaultFeedType: 'breast'|'bottle'|'both',
 //   colorTheme: one of COLOR_THEMES' ids }
 
-// Accent palettes, independent of light/dark — every one works in both. Each id
+// Color themes, independent of light/dark — every one works in both. Each id
 // matches a pair of [data-theme='id'] blocks in index.css (see the "themes"
-// section there); `swatch` is just the picker's preview dot, the theme's light
-// --c-primary. 'default' sets no data-theme of its own, so the selected
-// baby's gender accent (girl / boy) shows through.
+// section there); `swatch` is just the picker's preview dot (any CSS
+// background: usually the theme's light --c-primary). 'default' sets no
+// data-theme of its own, so the selected baby's gender accent (girl / boy)
+// shows through.
 export const COLOR_THEMES = [
   { id: 'default', label: 'Default', swatch: '#4f5d8a' },
   { id: 'sunset', label: 'Sunset', swatch: '#c4472a' },
   { id: 'lagoon', label: 'Lagoon', swatch: '#0b7a86' },
+  { id: 'neon', label: 'Neon', swatch: 'linear-gradient(135deg, #ff2bd6, #26e6ff)' },
 ];
 
 const DEFAULTS = {
