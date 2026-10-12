@@ -5,11 +5,13 @@ import { CONTENT_ICONS, Check } from '../icons.jsx';
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 const WetIcon = CONTENT_ICONS.wet;
 const DirtyIcon = CONTENT_ICONS.dirty;
 
 export default function DiaperForm({ onSaved, onCancel, notify, babyId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const [time, setTime] = useState(entry ? toLocalInput(entry.time) : nowLocalInput());
   const [wet, setWet] = useState(!!entry?.wet);
@@ -42,7 +44,7 @@ export default function DiaperForm({ onSaved, onCancel, notify, babyId, entry })
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateDiaper(entry.id, payload);
-      else await api.createDiaper(payload, babyId);
+      else celebrateEntry('diaper', await api.createDiaper(payload, babyId), { babyId });
       notify?.(isEdit ? 'Diaper updated' : 'Diaper saved');
       onSaved?.();
     } catch (e) {

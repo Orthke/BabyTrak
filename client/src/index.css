@@ -30,7 +30,8 @@
   --c-girl: #d6457f;
   --c-neutral: #4f5d8a;
 
-  /* Theme-driven (defaults = neutral; overridden by [data-theme]) */
+  /* Theme-driven (defaults = neutral; overridden by [data-theme], see the
+     "themes" section below) */
   --c-primary: #4f5d8a;
   --c-primary-dark: #3d496f;
   --c-primary-soft: #eef0f7;
@@ -59,6 +60,21 @@
   --nav-h: calc(64px + var(--safe-bottom));
 }
 
+/* =============================== themes =============================== */
+/* data-theme is the single switch for the app's accent palette (set in
+   App.jsx). It's either a color theme picked in Settings or, on the Default
+   theme, the selected baby's gender (girl / boy). Absent = Default.
+
+   Adding a theme: add it to COLOR_THEMES in SettingsContext.jsx, then give it
+   two blocks here —
+     light: :root[data-theme='x']  — --c-primary, --c-primary-dark,
+            --c-primary-soft, --c-bg, --c-border
+     dark:  :root[data-color-scheme='dark'][data-theme='x'] — --c-primary
+            (brightened to >= 4.5:1 on the dark card), --c-primary-fill (the
+            light primary, paired with white text), and --theme-tint (the hue
+            the shared dark rule below tints the background and borders with).
+   Light --c-primary must also clear 4.5:1 against white. */
+
 :root[data-theme='girl'] {
   --c-primary: #d6457f;
   --c-primary-dark: #b6356a;
@@ -73,6 +89,24 @@
   --c-primary-soft: #eaf2fb;
   --c-bg: #f3f7fc;
   --c-border: #dbe7f4;
+}
+
+/* Sunset: warm coral and peach. */
+:root[data-theme='sunset'] {
+  --c-primary: #c4472a;
+  --c-primary-dark: #a03a21;
+  --c-primary-soft: #fdeee8;
+  --c-bg: #fdf5f1;
+  --c-border: #f4ddd3;
+}
+
+/* Lagoon: cool teal and sea glass. */
+:root[data-theme='lagoon'] {
+  --c-primary: #0b7a86;
+  --c-primary-dark: #08616b;
+  --c-primary-soft: #e5f4f5;
+  --c-bg: #f0f8f8;
+  --c-border: #d3e9eb;
 }
 
 /* ============================== dark mode ============================= */
@@ -121,20 +155,36 @@
   color-scheme: dark;
 }
 
+/* Shared by every dark theme: the background and borders take a faint wash
+   of the theme's tint, so each theme only names its colors, not the mixes. */
+:root[data-color-scheme='dark'][data-theme] {
+  --c-primary-soft: color-mix(in srgb, var(--c-primary) 16%, var(--c-card));
+  --c-bg: color-mix(in srgb, var(--theme-tint) 8%, #12141a);
+  --c-border: color-mix(in srgb, var(--theme-tint) 16%, #2c3040);
+}
+
 :root[data-color-scheme='dark'][data-theme='girl'] {
   --c-primary: #db5a8d;
   --c-primary-fill: #d6457f;
-  --c-primary-soft: color-mix(in srgb, var(--c-primary) 16%, var(--c-card));
-  --c-bg: color-mix(in srgb, var(--c-girl) 8%, #12141a);
-  --c-border: color-mix(in srgb, var(--c-girl) 16%, #2c3040);
+  --theme-tint: var(--c-girl);
 }
 
 :root[data-color-scheme='dark'][data-theme='boy'] {
   --c-primary: #4d8bd4;
   --c-primary-fill: #2f73c4;
-  --c-primary-soft: color-mix(in srgb, var(--c-primary) 16%, var(--c-card));
-  --c-bg: color-mix(in srgb, var(--c-boy) 8%, #12141a);
-  --c-border: color-mix(in srgb, var(--c-boy) 16%, #2c3040);
+  --theme-tint: var(--c-boy);
+}
+
+:root[data-color-scheme='dark'][data-theme='sunset'] {
+  --c-primary: #ec7a5c;
+  --c-primary-fill: #c4472a;
+  --theme-tint: #ec7a5c;
+}
+
+:root[data-color-scheme='dark'][data-theme='lagoon'] {
+  --c-primary: #3db0bd;
+  --c-primary-fill: #0b7a86;
+  --theme-tint: #3db0bd;
 }
 
 /* Dark surfaces for the categorical per-medication chart series (caregiver
@@ -972,6 +1022,15 @@ input[type='time']::-webkit-datetime-edit {
   background: var(--c-card);
   color: var(--c-primary);
   box-shadow: var(--shadow-sm);
+}
+
+/* Preview dot for a color theme in the Settings picker. */
+.theme-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1.5px var(--c-card), 0 0 0 2.5px var(--c-border);
 }
 
 /* Wrapping variant for controls with many options (e.g. blood-sugar context):
@@ -2201,6 +2260,17 @@ input[type='time']::-webkit-datetime-edit {
   color: var(--c-muted);
 }
 
+/* Marker-shape key under the growth chart (▲ home · ■ doctor). */
+.chart-card .chart-key {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 6px 16px 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--c-muted);
+}
+
 /* Cycle card (caregiver dashboard): where the cycle stands right now, above a
    one-cell-per-day strip of the shown range with the period days filled in. */
 .cycle-status {
@@ -2357,4 +2427,113 @@ input[type='time']::-webkit-datetime-edit {
 
 .row > * {
   flex: 1;
+}
+
+/* Celebration overlay (confetti + message) for fun moments: milestones, every
+   100th entry of a kind, birth-weight multiples, blowouts. Sits above every
+   modal and confirm; tap anywhere to dismiss. */
+.celebration-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: color-mix(in srgb, var(--c-bg) 72%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: fade 0.18s ease;
+  cursor: pointer;
+}
+
+.celebration-confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.celebration-card {
+  position: relative;
+  max-width: 380px;
+  width: 100%;
+  text-align: center;
+  animation: celebration-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.celebration-emoji {
+  font-size: 4.5rem;
+  line-height: 1.1;
+  margin-bottom: 12px;
+}
+
+.celebration-title {
+  margin: 0 0 8px;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--c-text);
+  overflow-wrap: anywhere;
+}
+
+.celebration-message {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--c-muted);
+}
+
+/* Further reasons when several land at once ("…and a blowout!"). */
+.celebration-extra {
+  margin: 10px 0 0;
+  font-size: 0.95rem;
+  color: var(--c-muted);
+}
+
+.celebration-extra strong {
+  color: var(--c-text);
+}
+
+.celebration-btn {
+  margin-top: 22px;
+  max-width: 220px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.celebration-close {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--c-card);
+  color: var(--c-text);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+@keyframes celebration-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebration-card {
+    animation: none;
+  }
 }

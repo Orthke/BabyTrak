@@ -9,11 +9,13 @@ import {
   gramsFromUnit,
   cmFromUnit,
   inFromCm,
+  MEASUREMENT_SOURCE_LABELS,
 } from '../utils.js';
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 // --- small inline input with a unit suffix (mirrors the one in BabyForm) ---
 function SuffixInput({ value, onChange, suffix, placeholder, step = '0.1' }) {
@@ -60,9 +62,12 @@ function heightToInput(cm, unit) {
 }
 
 export default function MeasurementForm({ onSaved, onCancel, notify, babyId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const { weightUnit: defaultWeightUnit } = useSettings();
   const [time, setTime] = useState(entry ? toLocalInput(entry.time) : nowLocalInput());
+  // New entries default to home; older entries may have none until one is picked.
+  const [source, setSource] = useState(entry ? entry.source ?? null : 'home');
 
   // weight
   const [weightUnit, setWeightUnit] = useState(entry?.weight_unit ?? defaultWeightUnit);
@@ -81,7 +86,7 @@ export default function MeasurementForm({ onSaved, onCancel, notify, babyId, ent
 
   const requestClose = useRequestClose();
   // Dirty = changed from how the form opened (so editing without changes won't prompt).
-  const sig = [time, weightUnit, wLb, wOz, wSingle, heightUnit, hVal, comment].join('|');
+  const sig = [time, source, weightUnit, wLb, wOz, wSingle, heightUnit, hVal, comment].join('|');
   const initialSig = useRef(sig);
   useDirty(sig !== initialSig.current);
 
@@ -118,10 +123,11 @@ export default function MeasurementForm({ onSaved, onCancel, notify, babyId, ent
         weight_unit: weightUnit,
         height_cm: heightCm,
         height_unit: heightUnit,
+        source,
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateMeasurement(entry.id, payload);
-      else await api.createMeasurement(payload, babyId);
+      else celebrateEntry('measurement', await api.createMeasurement(payload, babyId), { babyId });
       notify?.(isEdit ? 'Measurement updated' : 'Measurement saved');
       onSaved?.();
     } catch (e) {
@@ -135,6 +141,17 @@ export default function MeasurementForm({ onSaved, onCancel, notify, babyId, ent
       <div className="field">
         <label>Time</label>
         <DateTimeField value={time} onChange={setTime} />
+      </div>
+
+      <div className="field">
+        <label>Taken at</label>
+        <div className="segmented">
+          {Object.entries(MEASUREMENT_SOURCE_LABELS).map(([key, label]) => (
+            <button key={key} type="button" className={source === key ? 'active' : ''} onClick={() => setSource(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Weight */}

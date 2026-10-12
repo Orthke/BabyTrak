@@ -4,10 +4,12 @@ import { toLocalInput, fromLocalInput, nowLocalInput, GLUCOSE_CONTEXTS, MGDL_PER
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 const UNITS = ['mg/dL', 'mmol/L'];
 
 export default function BloodSugarForm({ onSaved, onCancel, notify, babyId, caregiverId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const forCaregiver = !!caregiverId;
   const [time, setTime] = useState(entry ? toLocalInput(entry.time) : nowLocalInput());
@@ -49,8 +51,8 @@ export default function BloodSugarForm({ onSaved, onCancel, notify, babyId, care
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateBloodSugar(entry.id, payload);
-      else if (forCaregiver) await api.createCaregiverBloodSugar(payload, caregiverId);
-      else await api.createBloodSugar(payload, babyId);
+      else if (forCaregiver) celebrateEntry('sugar', await api.createCaregiverBloodSugar(payload, caregiverId), { caregiverId });
+      else celebrateEntry('sugar', await api.createBloodSugar(payload, babyId), { babyId });
       notify?.(isEdit ? 'Blood sugar updated' : 'Blood sugar saved');
       onSaved?.();
     } catch (e) {

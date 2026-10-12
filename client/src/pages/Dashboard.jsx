@@ -10,6 +10,7 @@ import {
   Tooltip,
   Legend,
   CartesianGrid,
+  ReferenceLine,
 } from 'recharts';
 import { api } from '../api.js';
 import {
@@ -25,6 +26,9 @@ import {
   yesterdayStr,
   convertVolume,
   formatVolume,
+  dailyVolumes,
+  rollingVolumeAvg,
+  MEASUREMENT_SOURCE_LABELS,
 } from '../utils.js';
 import { useToast } from '../components/Toast.jsx';
 import { useBaby } from '../context/BabyContext.jsx';
@@ -86,6 +90,7 @@ function GrowthTooltip({ active, payload }) {
       <div className="growth-tip-date">
         {row.label}
         {row.isBirth ? ' · birth' : ''}
+        {row.source ? ` · ${MEASUREMENT_SOURCE_LABELS[row.source].toLowerCase()}` : ''}
       </div>
       {row.weightText && (
         <div style={{ color: COLORS.weight }}>
@@ -118,12 +123,31 @@ function VolumeTooltip({ active, payload, volumeUnit, todayKey }) {
       </div>
       <div style={{ color: COLORS.bottle }}>
         Bottle fed: {row.bottleMl} {volumeUnit}
+        {row.bottleAvg != null && ` · 7-day avg ${row.bottleAvg} ${volumeUnit}`}
       </div>
       <div style={{ color: COLORS.pump }}>
         Pumped: {row.pumpMl} {volumeUnit}
+        {row.pumpAvg != null && ` · 7-day avg ${row.pumpAvg} ${volumeUnit}`}
       </div>
     </div>
   );
+}
+
+// Growth-chart point marker, shaped by where the measurement was taken: a
+// triangle for home, a square for the doctor's office, and a plain circle for
+// the birth baseline or entries logged before the source was tracked.
+// Recharts clones this element with each point's cx/cy/payload/stroke.
+function MeasurementDot({ cx, cy, payload, stroke, size = 4 }) {
+  if (cx == null || cy == null) return null;
+  const common = { fill: stroke, stroke: 'var(--c-card)', strokeWidth: 1.5 };
+  if (payload?.source === 'home') {
+    const s = size * 1.25;
+    return <polygon points={`${cx},${cy - s} ${cx + s},${cy + s * 0.8} ${cx - s},${cy + s * 0.8}`} {...common} />;
+  }
+  if (payload?.source === 'doctor') {
+    return <rect x={cx - size} y={cy - size} width={size * 2} height={size * 2} {...common} />;
+  }
+  return <circle cx={cx} cy={cy} r={size * 0.85} {...common} />;
 }
 
 // Turn the raw measurement list into chronological chart rows. Prepends a birth
@@ -136,10 +160,10 @@ function buildGrowth(measurements, baby, wUnit) {
 
   const raw = [];
   if (baby?.birthdate && (baby.weight_grams != null || baby.height_cm != null)) {
-    raw.push({ time: `${baby.birthdate}T00:00:00`, weightG: baby.weight_grams ?? null, heightC: baby.height_cm ?? null, isBirth: true });
+    raw.push({ time: `${baby.birthdate}T00:00:00`, weightG: baby.weight_grams ?? null, heightC: baby.height_cm ?? null, isBirth: true, source: null });
   }
   for (const m of measurements) {
-    raw.push({ time: m.time, weightG: m.weight_grams ?? null, heightC: m.height_cm ?? null, isBirth: false });
+    raw.push({ time: m.time, weightG: m.weight_grams ?? null, heightC: m.height_cm ?? null, isBirth: false, source: m.source ?? null });
   }
   if (raw.length === 0) return [];
   raw.sort((a, b) => (a.time < b.time ? -1 : 1));
@@ -152,6 +176,7 @@ function buildGrowth(measurements, baby, wUnit) {
     t: dayStamp(p.time),
     label: shortDate(p.time),
     isBirth: p.isBirth,
+    source: p.source,
     weight: weightValue(p.weightG, wUnit),
     length: heightValue(p.heightC, hUnit),
     weightText: formatWeight(p.weightG, wUnit),
@@ -206,6 +231,7 @@ function BabyDashboard() {
   const [date, setDate] = useState(''); // '' = rolling range; 'YYYY-MM-DD' = single day
   const [data, setData] = useState(null);
   const [measurements, setMeasurements] = useState(null);
+  const [volumes, setVolumes] = useState(null); // per-day volumes over all time, for rolling averages
   const notify = useToast();
   const { selectedId, selectedBaby } = useBaby();
   const { weightUnit, volumeUnit } = useSettings();
@@ -225,6 +251,16 @@ function BabyDashboard() {
   useEffect(() => {
     setMeasurements(null);
     api.listMeasurements(selectedId).then(setMeasurements).catch(() => setMeasurements([]));
+  }, [selectedId]);
+
+  // The 7-day rolling average needs the days before the range's first day too,
+  // so it's computed from the full timeline rather than the range's stats.
+  useEffect(() => {
+    setVolumes(null);
+    api
+      .timeline(selectedId)
+      .then((items) => setVolumes(dailyVolumes(items)))
+      .catch(() => setVolumes(null));
   }, [selectedId]);
 
   const growth = buildGrowth(measurements, selectedBaby, weightUnit);
@@ -252,6 +288,7 @@ function BabyDashboard() {
   // Show the chart once at least one measurement is logged; the birth baseline
   // alone (a single point) isn't worth a chart.
   const hasGrowth = !!(measurements && measurements.some((m) => m.weight_grams != null || m.height_cm != null));
+  const hasSourcedMeasurement = !!measurements?.some((m) => m.source);
   // Daily volume totals come from the server in ml; re-express in the display unit.
   //
   // Today's bucket is still filling up, so its segment is drawn dashed. Recharts
@@ -265,6 +302,7 @@ function BabyDashboard() {
     const pump = convertVolume(d.pumpMl, 'ml', volumeUnit);
     const complete = todayIdx === -1 || i <= todayIdx - 1;
     const partial = todayIdx !== -1 && i >= todayIdx - 1;
+    const avg = volumes ? rollingVolumeAvg(volumes, d.date) : null;
     return {
       ...d,
       bottleMl: bottle,
@@ -273,6 +311,8 @@ function BabyDashboard() {
       pumpDone: complete ? pump : null,
       bottleToday: partial ? bottle : null,
       pumpToday: partial ? pump : null,
+      bottleAvg: avg ? convertVolume(avg.bottleMl, 'ml', volumeUnit) : null,
+      pumpAvg: avg ? convertVolume(avg.pumpMl, 'ml', volumeUnit) : null,
     };
   });
 
@@ -370,7 +410,8 @@ function BabyDashboard() {
                 name={`Weight (${weightUnitLabel(weightUnit)})`}
                 stroke={COLORS.weight}
                 strokeWidth={3}
-                dot={{ r: 3 }}
+                dot={<MeasurementDot />}
+                activeDot={<MeasurementDot size={6} />}
                 connectNulls
               />
               <Line
@@ -380,11 +421,18 @@ function BabyDashboard() {
                 name={`Length (${hUnit})`}
                 stroke={COLORS.length}
                 strokeWidth={3}
-                dot={{ r: 3 }}
+                dot={<MeasurementDot />}
+                activeDot={<MeasurementDot size={6} />}
                 connectNulls
               />
             </LineChart>
           </ResponsiveContainer>
+          {hasSourcedMeasurement && (
+            <p className="chart-key">
+              <span>▲ Home</span>
+              <span>■ Doctor</span>
+            </p>
+          )}
         </div>
       )}
 
@@ -428,6 +476,47 @@ function BabyDashboard() {
                 <YAxis allowDecimals={false} tick={axisTick} />
                 <Tooltip content={<VolumeTooltip volumeUnit={volumeUnit} todayKey={today} />} />
                 <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
+                {/* 7-day rolling averages: thin and translucent, drawn first so
+                    the daily lines sit on top of them. A single-day view has one
+                    point and so no line to draw — show the averages as flat
+                    reference lines instead (the Lines below stay for the legend). */}
+                {dailyVolume.length === 1 &&
+                  [
+                    ['bottleAvg', COLORS.bottle],
+                    ['pumpAvg', COLORS.pump],
+                  ].map(
+                    ([key, color]) =>
+                      dailyVolume[0][key] != null && (
+                        <ReferenceLine
+                          key={key}
+                          y={dailyVolume[0][key]}
+                          stroke={color}
+                          strokeWidth={2}
+                          strokeOpacity={0.45}
+                          ifOverflow="extendDomain"
+                        />
+                      )
+                  )}
+                <Line
+                  type="monotone"
+                  dataKey="bottleAvg"
+                  name="Bottle 7-day avg"
+                  stroke={COLORS.bottle}
+                  strokeWidth={2}
+                  strokeOpacity={0.45}
+                  dot={false}
+                  activeDot={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="pumpAvg"
+                  name="Pumped 7-day avg"
+                  stroke={COLORS.pump}
+                  strokeWidth={2}
+                  strokeOpacity={0.45}
+                  dot={false}
+                  activeDot={false}
+                />
                 <Line
                   type="monotone"
                   dataKey="bottleDone"

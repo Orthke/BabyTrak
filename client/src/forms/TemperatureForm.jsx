@@ -4,6 +4,7 @@ import { toLocalInput, fromLocalInput, nowLocalInput, TEMP_METHODS } from '../ut
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 const UNITS = ['F', 'C'];
 
@@ -11,6 +12,7 @@ const toF = (c) => (c * 9) / 5 + 32;
 const toC = (f) => ((f - 32) * 5) / 9;
 
 export default function TemperatureForm({ onSaved, onCancel, notify, babyId, caregiverId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const forCaregiver = !!caregiverId;
   const [time, setTime] = useState(entry ? toLocalInput(entry.time) : nowLocalInput());
@@ -52,8 +54,8 @@ export default function TemperatureForm({ onSaved, onCancel, notify, babyId, car
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateTemperature(entry.id, payload);
-      else if (forCaregiver) await api.createCaregiverTemperature(payload, caregiverId);
-      else await api.createTemperature(payload, babyId);
+      else if (forCaregiver) celebrateEntry('temperature', await api.createCaregiverTemperature(payload, caregiverId), { caregiverId });
+      else celebrateEntry('temperature', await api.createTemperature(payload, babyId), { babyId });
       notify?.(isEdit ? 'Temperature updated' : 'Temperature saved');
       onSaved?.();
     } catch (e) {

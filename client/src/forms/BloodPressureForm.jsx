@@ -4,8 +4,10 @@ import { toLocalInput, fromLocalInput, nowLocalInput } from '../utils.js';
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 export default function BloodPressureForm({ onSaved, onCancel, notify, babyId, caregiverId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const forCaregiver = !!caregiverId;
   const [time, setTime] = useState(entry ? toLocalInput(entry.time) : nowLocalInput());
@@ -40,8 +42,8 @@ export default function BloodPressureForm({ onSaved, onCancel, notify, babyId, c
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateBloodPressure(entry.id, payload);
-      else if (forCaregiver) await api.createCaregiverBloodPressure(payload, caregiverId);
-      else await api.createBloodPressure(payload, babyId);
+      else if (forCaregiver) celebrateEntry('bp', await api.createCaregiverBloodPressure(payload, caregiverId), { caregiverId });
+      else celebrateEntry('bp', await api.createBloodPressure(payload, babyId), { babyId });
       notify?.(isEdit ? 'Blood pressure updated' : 'Blood pressure saved');
       onSaved?.();
     } catch (e) {

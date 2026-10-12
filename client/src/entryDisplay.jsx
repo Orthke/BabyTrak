@@ -13,6 +13,7 @@ import {
   stoolTextureLabel,
   stoolColor,
   measurementSummary,
+  MEASUREMENT_SOURCE_LABELS,
   formatVolume,
   formatTemp,
   tempMethodLabel,
@@ -118,7 +119,8 @@ export function describe(item, unitPrefs = {}) {
   }
   if (item.kind === 'measurement') {
     const summary = measurementSummary(item, unitPrefs.weightUnit ?? item.weight_unit, item.height_unit);
-    return { title: summary ?? 'Measurement', sub: 'Measurement' };
+    const source = MEASUREMENT_SOURCE_LABELS[item.source];
+    return { title: summary ?? 'Measurement', sub: source ? `Measurement · ${source}` : 'Measurement' };
   }
   if (item.kind === 'temperature') {
     const method = tempMethodLabel(item.method);

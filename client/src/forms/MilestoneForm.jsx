@@ -4,10 +4,12 @@ import { toLocalInput, fromLocalInput, nowLocalInput } from '../utils.js';
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 const CUSTOM = '__custom__';
 
 export default function MilestoneForm({ onSaved, onCancel, notify, babyId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const [types, setTypes] = useState([]); // catalog
   const [selected, setSelected] = useState('');
@@ -59,7 +61,7 @@ export default function MilestoneForm({ onSaved, onCancel, notify, babyId, entry
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateMilestone(entry.id, payload);
-      else await api.createMilestone(payload, babyId);
+      else celebrateEntry('milestone', await api.createMilestone(payload, babyId), { babyId });
       notify?.(isEdit ? 'Milestone updated' : 'Milestone saved');
       onSaved?.();
     } catch (e) {

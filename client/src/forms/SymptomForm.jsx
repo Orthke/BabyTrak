@@ -4,6 +4,7 @@ import { toLocalInput, fromLocalInput, nowLocalInput, SYMPTOM_SEVERITIES } from 
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 const CUSTOM = '__custom__';
 
@@ -11,6 +12,7 @@ const CUSTOM = '__custom__';
 // server-side from the timestamp, so there's nothing to pick here — logging one
 // while a period is running files it under that period automatically.
 export default function SymptomForm({ onSaved, onCancel, notify, caregiverId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const [types, setTypes] = useState([]); // catalog
   const [selected, setSelected] = useState('');
@@ -64,7 +66,7 @@ export default function SymptomForm({ onSaved, onCancel, notify, caregiverId, en
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updatePeriodSymptom(entry.id, payload);
-      else await api.createPeriodSymptom(payload, caregiverId);
+      else celebrateEntry('symptom', await api.createPeriodSymptom(payload, caregiverId), { caregiverId });
       notify?.(isEdit ? 'Symptom updated' : 'Symptom saved');
       onSaved?.();
     } catch (e) {

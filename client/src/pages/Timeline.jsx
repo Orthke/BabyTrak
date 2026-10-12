@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, serverNow } from '../api.js';
-import { KIND_META, FEED_TYPE_META, formatDate, tile } from '../utils.js';
+import { KIND_META, FEED_TYPE_META, formatDate, formatTime, tile } from '../utils.js';
 import { useToast } from '../components/Toast.jsx';
 import { useBaby } from '../context/BabyContext.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
@@ -360,10 +360,14 @@ export default function Timeline() {
             const dayStart = d.getTime();
             const dayEnd = dayStart + DAY_MS;
             const isToday = dayStart === todayStart.getTime();
-            // Events whose timestamp falls on this calendar day.
+            // Events whose timestamp falls on this calendar day, plus sleeps
+            // that started earlier and run into it (e.g. 10pm–6am shows on both).
             const dayItems = shown.filter((it) => {
               const t = new Date(it.when).getTime();
-              return t >= dayStart && t < dayEnd;
+              if (t >= dayStart && t < dayEnd) return true;
+              if (it.kind !== 'sleep' || t >= dayStart) return false;
+              const end = it.end_time ? new Date(it.end_time).getTime() : nowMs;
+              return end > dayStart;
             });
             return (
               <div key={dayStart} className={`tl-col ${isToday ? 'today' : ''}`}>
@@ -395,6 +399,12 @@ export default function Timeline() {
 
                   const top = yFor(Math.max(0, t - dayStart));
                   const { title } = describe(item, unitPrefs);
+                  // A sleep carried over from an earlier day: its chip sits at
+                  // midnight, so label it with when it ends instead of its start.
+                  const carried = t < dayStart;
+                  const timeLabel = carried
+                    ? `→ ${item.end_time ? formatTime(item.end_time) : 'now'}`
+                    : whenLabel(item);
                   return (
                     <div key={`${item.kind}-${item.id}`}>
                       {bar}
@@ -402,13 +412,13 @@ export default function Timeline() {
                         type="button"
                         className="tl-event"
                         style={{ top }}
-                        title={`${whenLabel(item)} · ${title}`}
+                        title={`${carried ? `${whenLabel(item)} ${timeLabel}` : whenLabel(item)} · ${title}`}
                         onClick={() => setEditing(item)}
                       >
                         <span className="icon-tile tl-ico" style={tile(color)}>
                           <Icon size={13} />
                         </span>
-                        <span className="tl-etime">{whenLabel(item)}</span>
+                        <span className="tl-etime">{timeLabel}</span>
                       </button>
                     </div>
                   );

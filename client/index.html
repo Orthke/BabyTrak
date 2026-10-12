@@ -21,7 +21,9 @@
 
     <!-- Set the color-scheme attribute before first paint so dark mode (or a
          dark auto-hours window) doesn't flash light on load. Mirrors the
-         resolution logic in SettingsContext.jsx's resolveIsDark(). -->
+         resolution logic in SettingsContext.jsx's resolveIsDark(). A picked
+         color theme is applied here too; the Default theme's gender accent
+         needs the baby profile, so App.jsx sets that once it loads. -->
     <script>
       (function () {
         try {
@@ -40,6 +42,9 @@
             dark = start === end ? false : start < end ? nowMin >= start && nowMin < end : nowMin >= start || nowMin < end;
           }
           document.documentElement.setAttribute('data-color-scheme', dark ? 'dark' : 'light');
+          if (s && typeof s.colorTheme === 'string' && /^[a-z]+$/.test(s.colorTheme) && s.colorTheme !== 'default') {
+            document.documentElement.setAttribute('data-theme', s.colorTheme);
+          }
         } catch (e) {
           /* ignore — SettingsProvider will set it once React mounts */
         }

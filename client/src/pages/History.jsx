@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, deleteByKind } from '../api.js';
 import {
   formatDate,
@@ -8,8 +8,11 @@ import {
   FEED_TYPE_META,
   PERIOD_KINDS,
   tile,
-  ML_PER_OZ,
+  toMl,
+  convertVolume,
   formatVolume,
+  dailyVolumes,
+  rollingVolumeAvg,
 } from '../utils.js';
 import { useToast } from '../components/Toast.jsx';
 import { useBaby } from '../context/BabyContext.jsx';
@@ -18,13 +21,17 @@ import { KIND_ICONS, FEED_TYPE_ICONS, MoonStars, Trash3, BarChartLineFill, Chevr
 import { useKindFilter } from '../components/EntryFilter.jsx';
 import { describe, editHeader, whenLabel, FORM_BY_KIND } from '../entryDisplay.jsx';
 import Modal from '../components/Modal.jsx';
+import { useConfirm } from '../components/useConfirm.jsx';
 
 // Days within this many days of today show on load; older days stay behind the
-// "Load more" button, revealed OLDER_BATCH days at a time. A caregiver logs far
-// less than a baby generates, so their history opens on a wider window.
+// "Load more" button: the first press reveals FIRST_OLDER_BATCH days, and every
+// press after that LATER_OLDER_BATCH, since someone digging that far back is
+// after something older still. A caregiver logs far less than a baby
+// generates, so their history opens on a wider window.
 const RECENT_DAYS = 3;
 const CAREGIVER_RECENT_DAYS = 10;
-const OLDER_BATCH = 5;
+const FIRST_OLDER_BATCH = 5;
+const LATER_OLDER_BATCH = 10;
 
 // Whole calendar days between `when` and today (0 = today, 1 = yesterday, …).
 function daysAgo(when) {
@@ -46,15 +53,8 @@ function daysAgoKeyLocal(days) {
   return d.toLocaleDateString('en-CA');
 }
 
-// Volumes (pump / bottle) are entered in ml or oz; convert everything to ml
-// so a day mixing units still totals to a single figure.
-function toMl(it) {
-  if (it.amount == null) return null;
-  if (it.unit === 'ml') return it.amount;
-  if (it.unit === 'oz') return it.amount * ML_PER_OZ;
-  return null;
-}
-
+// Volumes (pump / bottle) are entered in ml or oz; toMl converts everything to
+// ml so a day mixing units still totals to a single figure.
 function sumVolumes(items) {
   return items.reduce((s, it) => {
     const ml = toMl(it);
@@ -84,8 +84,20 @@ function formatVolumeTotal(ml, unit) {
   return `${formatVolume(ml, 'ml', unit)} (${formatVolume(ml, 'ml', other)})`;
 }
 
+// How a day's total compares to its 7-day rolling average, e.g.
+// "+100 ml vs 7-day avg (900 ml)". Null when there's no average to compare
+// against, or nothing on either side.
+function formatVsAvg(ml, avgMl, unit) {
+  if (avgMl == null || (!ml && !avgMl)) return null;
+  // Whole ml reads cleaner than "100.3 ml"; oz keeps convertVolume's 1 decimal.
+  const round = (v) => (unit === 'ml' ? Math.round(v) : convertVolume(v, 'ml', 'oz'));
+  const delta = round(ml - avgMl);
+  const sign = delta > 0 ? '+' : delta < 0 ? '−' : '±';
+  return `${sign}${formatVolume(Math.abs(delta), unit, unit)} vs 7-day avg (${formatVolume(round(avgMl), unit, unit)})`;
+}
+
 // Roll a day's timeline entries into the totals shown in the summary modal.
-function buildSummary(dayItems, volumeUnit) {
+function buildSummary(dayItems, volumeUnit, avg) {
   const feeds = dayItems.filter((i) => i.kind === 'feed');
   const pumps = dayItems.filter((i) => i.kind === 'pump');
   const diapers = dayItems.filter((i) => i.kind === 'diaper');
@@ -96,12 +108,16 @@ function buildSummary(dayItems, volumeUnit) {
   const bottleFeeds = feeds.filter((f) => f.type === 'bottle' || f.type === 'both');
   // Only completed naps have a duration; an in-progress nap is skipped.
   const sleepSec = sleeps.reduce((s, n) => s + (n.end_time ? sleepSeconds(n) : 0), 0);
+  const bottleMl = sumVolumes(bottleFeeds);
+  const pumpMl = sumVolumes(pumps);
 
   return {
     feedCount: feeds.length,
-    bottleVol: formatVolumeTotal(sumVolumes(bottleFeeds), volumeUnit),
+    bottleVol: formatVolumeTotal(bottleMl, volumeUnit),
+    bottleVsAvg: avg ? formatVsAvg(bottleMl, avg.bottleMl, volumeUnit) : null,
     avgBottleVol: formatVolumeTotal(avgVolumes(bottleFeeds), volumeUnit),
-    pumpVol: formatVolumeTotal(sumVolumes(pumps), volumeUnit),
+    pumpVol: formatVolumeTotal(pumpMl, volumeUnit),
+    pumpVsAvg: avg ? formatVsAvg(pumpMl, avg.pumpMl, volumeUnit) : null,
     avgPumpVol: formatVolumeTotal(avgVolumes(pumps), volumeUnit),
     wet: diapers.filter((d) => d.wet).length,
     dirty: diapers.filter((d) => d.dirty).length,
@@ -111,9 +127,11 @@ function buildSummary(dayItems, volumeUnit) {
 }
 
 // Tabular day summary: feeding first, then diapers, sleep, and milestones.
-function DaySummary({ items }) {
+// `avg` (a single day's 7-day rolling volume average) adds how the day's bottle
+// and pump totals compare to it; a range summary has none.
+function DaySummary({ items, avg }) {
   const { volumeUnit } = useSettings();
-  const s = buildSummary(items, volumeUnit);
+  const s = buildSummary(items, volumeUnit, avg);
   return (
     <table className="summary-table">
       <tbody>
@@ -126,7 +144,10 @@ function DaySummary({ items }) {
         </tr>
         <tr>
           <td>Bottle volume</td>
-          <td>{s.bottleVol}</td>
+          <td>
+            {s.bottleVol}
+            {s.bottleVsAvg && <span className="summary-note">{s.bottleVsAvg}</span>}
+          </td>
         </tr>
         <tr>
           <td>Avg feed volume</td>
@@ -134,7 +155,10 @@ function DaySummary({ items }) {
         </tr>
         <tr>
           <td>Pumped volume</td>
-          <td>{s.pumpVol}</td>
+          <td>
+            {s.pumpVol}
+            {s.pumpVsAvg && <span className="summary-note">{s.pumpVsAvg}</span>}
+          </td>
         </tr>
         <tr>
           <td>Avg pump volume</td>
@@ -221,6 +245,10 @@ export default function History() {
   const notify = useToast();
   const { subjectType, selectedId, selectedBaby, selectedCaregiver } = useBaby();
   const unitPrefs = useSettings();
+  const { confirm, confirmDialog } = useConfirm();
+  // Per-day volumes over the whole (unfiltered) history, for the summary's
+  // comparison against the 7-day rolling average.
+  const volumes = useMemo(() => (items ? dailyVolumes(items) : null), [items]);
 
   const isCaregiver = subjectType === 'caregiver';
   const caregiverId = selectedCaregiver?.id;
@@ -251,7 +279,13 @@ export default function History() {
     });
 
   const remove = async (item) => {
-    if (!confirm('Delete this entry?')) return;
+    const ok = await confirm({
+      title: 'Delete this entry?',
+      message: "This can't be undone.",
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteByKind(item.kind, item.id);
       // A period's start and end are two rows off one record, so deleting either
@@ -330,7 +364,13 @@ export default function History() {
                 {day}
               </button>
               {!isCaregiver && (
-                <button className="summary-btn" onClick={() => setSummary({ day, items: dayItems })}>
+                <button className="summary-btn" onClick={() =>
+                    setSummary({
+                      day,
+                      items: dayItems,
+                      avg: rollingVolumeAvg(volumes, dayKeyLocal(dayItems[0].when)),
+                    })
+                  }>
                   <BarChartLineFill size={12} /> View summary
                 </button>
               )}
@@ -390,7 +430,14 @@ export default function History() {
         <button
           type="button"
           className="btn btn-ghost load-more"
-          onClick={() => setShownOlder((n) => n + OLDER_BATCH)}
+          onClick={() => {
+            // Loaded days arrive collapsed so a batch reads as a list of dates
+            // to open, not a wall of entries.
+            const batch = shownOlder === 0 ? FIRST_OLDER_BATCH : LATER_OLDER_BATCH;
+            const revealed = older.slice(shownOlder, shownOlder + batch).map(([day]) => day);
+            setCollapsed((prev) => new Set([...prev, ...revealed]));
+            setShownOlder(shownOlder + batch);
+          }}
         >
           Load more · {remainingOlder} earlier {remainingOlder === 1 ? 'day' : 'days'}
         </button>
@@ -402,7 +449,7 @@ export default function History() {
           icon={<BarChartLineFill size={18} color="var(--c-primary)" />}
           onClose={() => setSummary(null)}
         >
-          <DaySummary items={summary.items} />
+          <DaySummary items={summary.items} avg={summary.avg} />
         </Modal>
       )}
 
@@ -437,6 +484,8 @@ export default function History() {
             </Modal>
           );
         })()}
+
+      {confirmDialog}
     </div>
   );
 }

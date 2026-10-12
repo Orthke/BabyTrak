@@ -5,8 +5,10 @@ import { toLocalInput, fromLocalInput, nowLocalInput, formatDuration } from '../
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
 import { Trash3 } from '../icons.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 export default function SleepForm({ onSaved, onCancel, onDiscarded, notify, babyId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const [start, setStart] = useState(entry ? toLocalInput(entry.start_time) : nowLocalInput());
   // An in-progress nap (no end_time yet) defaults its end to now so the duration
@@ -34,7 +36,7 @@ export default function SleepForm({ onSaved, onCancel, onDiscarded, notify, baby
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateSleep(entry.id, payload);
-      else await api.createSleep(payload, babyId);
+      else celebrateEntry('sleep', await api.createSleep(payload, babyId), { babyId });
       notify?.(isEdit ? 'Sleep updated' : 'Sleep saved');
       onSaved?.();
     } catch (e) {

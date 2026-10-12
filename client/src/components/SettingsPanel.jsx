@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { useSettings } from '../context/SettingsContext.jsx';
+import { useSettings, COLOR_THEMES } from '../context/SettingsContext.jsx';
 import { useToast } from './Toast.jsx';
-import { MoonStars, Sun, ClockHistory, Stopwatch, Pencil } from '../icons.jsx';
+import { MoonStars, Sun, ClockHistory, Stopwatch, Pencil, FEED_TYPE_ICONS } from '../icons.jsx';
+import { FEED_TYPES } from '../forms/FeedForm.jsx';
 
 // Global display-unit preferences: what charts, history, and new-entry forms
 // default to. Distinct from a baby's own weight_unit/height_unit (which just
@@ -21,12 +22,16 @@ export default function SettingsPanel({ onBack }) {
     autoDarkEnd,
     isDark,
     timingMode,
+    defaultFeedType,
+    colorTheme,
     setWeightUnit,
     setVolumeUnit,
     setTheme,
     setAutoDarkStart,
     setAutoDarkEnd,
     setTimingMode,
+    setDefaultFeedType,
+    setColorTheme,
   } = useSettings();
 
   useEffect(() => {
@@ -109,7 +114,28 @@ export default function SettingsPanel({ onBack }) {
   return (
     <div>
       <div className="field">
-        <label>Theme</label>
+        <label>Color theme</label>
+        <div className="segmented">
+          {COLOR_THEMES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={colorTheme === t.id ? 'active' : ''}
+              onClick={() => setColorTheme(t.id)}
+            >
+              <span className="theme-swatch" style={{ background: t.swatch }} aria-hidden="true" /> {t.label}
+            </button>
+          ))}
+        </div>
+        <p className="selector-empty" style={{ marginTop: 6, marginBottom: 0 }}>
+          {colorTheme === 'default'
+            ? "Default follows the baby's profile: pink for girls, blue for boys."
+            : 'Applies to every baby, in both light and dark mode.'}
+        </p>
+      </div>
+
+      <div className="field">
+        <label>Light / dark</label>
         <div className="segmented">
           <button type="button" className={theme === 'light' ? 'active' : ''} onClick={() => setTheme('light')}>
             <Sun size={15} /> Light
@@ -175,6 +201,28 @@ export default function SettingsPanel({ onBack }) {
             grams
           </button>
         </div>
+      </div>
+
+      <div className="field">
+        <label>Default feed type</label>
+        <div className="segmented">
+          {FEED_TYPES.map((t) => {
+            const Icon = FEED_TYPE_ICONS[t.key];
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={defaultFeedType === t.key ? 'active' : ''}
+                onClick={() => setDefaultFeedType(t.key)}
+              >
+                <Icon size={15} /> {t.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="selector-empty" style={{ marginTop: 6, marginBottom: 0 }}>
+          New feeds open with this type selected. You can switch on any entry.
+        </p>
       </div>
 
       <div className="field">

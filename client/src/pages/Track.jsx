@@ -43,6 +43,7 @@ import HideToggle from '../components/HideToggle.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { useBaby } from '../context/BabyContext.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 import { KIND_ICONS, PlayFill, Pencil, ClockHistory } from '../icons.jsx';
 
 const OPTIONS = [
@@ -307,6 +308,7 @@ export default function Track() {
   const [open, setOpen] = useState(null);
   const [last, setLast] = useState({}); // kind -> most recent entry
   const notify = useToast();
+  const celebrateEntry = useCelebrateEntry();
   const { subjectType, selectedBaby, selectedId, selectedCaregiver } = useBaby();
   const unitPrefs = useSettings();
 
@@ -431,7 +433,7 @@ export default function Track() {
     try {
       const payload =
         minutesAgo > 0 ? { start_time: new Date(serverNow() - minutesAgo * 60000).toISOString() } : {};
-      await api.createSleep(payload, selectedId);
+      celebrateEntry('sleep', await api.createSleep(payload, selectedId), { babyId: selectedId });
       setPausedNap(null);
       savePausedNap(selectedId, null);
       setNapChoice(null);

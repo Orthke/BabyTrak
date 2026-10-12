@@ -4,7 +4,19 @@ const SettingsContext = createContext(null);
 const KEY = 'babytrak.settings';
 // { weightUnit: 'lb_oz'|'kg'|'g', volumeUnit: 'ml'|'oz',
 //   theme: 'light'|'dark'|'auto', autoDarkStart: 'HH:MM', autoDarkEnd: 'HH:MM',
-//   timingMode: 'timer'|'manual' }
+//   timingMode: 'timer'|'manual', defaultFeedType: 'breast'|'bottle'|'both',
+//   colorTheme: one of COLOR_THEMES' ids }
+
+// Accent palettes, independent of light/dark — every one works in both. Each id
+// matches a pair of [data-theme='id'] blocks in index.css (see the "themes"
+// section there); `swatch` is just the picker's preview dot, the theme's light
+// --c-primary. 'default' sets no data-theme of its own, so the selected
+// baby's gender accent (girl / boy) shows through.
+export const COLOR_THEMES = [
+  { id: 'default', label: 'Default', swatch: '#4f5d8a' },
+  { id: 'sunset', label: 'Sunset', swatch: '#c4472a' },
+  { id: 'lagoon', label: 'Lagoon', swatch: '#0b7a86' },
+];
 
 const DEFAULTS = {
   weightUnit: 'lb_oz',
@@ -13,11 +25,15 @@ const DEFAULTS = {
   autoDarkStart: '20:00',
   autoDarkEnd: '07:00',
   timingMode: 'timer',
+  defaultFeedType: 'breast',
+  colorTheme: 'default',
 };
 const WEIGHT_UNITS = ['lb_oz', 'kg', 'g'];
 const VOLUME_UNITS = ['ml', 'oz'];
 const THEMES = ['light', 'dark', 'auto'];
 const TIMING_MODES = ['timer', 'manual'];
+const FEED_TYPES = ['breast', 'bottle', 'both'];
+const COLOR_THEME_IDS = COLOR_THEMES.map((t) => t.id);
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 const isValidTime = (v) => typeof v === 'string' && TIME_RE.test(v);
@@ -32,6 +48,8 @@ function readStored() {
       autoDarkStart: isValidTime(saved?.autoDarkStart) ? saved.autoDarkStart : DEFAULTS.autoDarkStart,
       autoDarkEnd: isValidTime(saved?.autoDarkEnd) ? saved.autoDarkEnd : DEFAULTS.autoDarkEnd,
       timingMode: TIMING_MODES.includes(saved?.timingMode) ? saved.timingMode : DEFAULTS.timingMode,
+      defaultFeedType: FEED_TYPES.includes(saved?.defaultFeedType) ? saved.defaultFeedType : DEFAULTS.defaultFeedType,
+      colorTheme: COLOR_THEME_IDS.includes(saved?.colorTheme) ? saved.colorTheme : DEFAULTS.colorTheme,
     };
   } catch {
     return DEFAULTS;
@@ -81,6 +99,8 @@ export function SettingsProvider({ children }) {
   const setAutoDarkStart = useCallback((autoDarkStart) => update({ autoDarkStart }), [update]);
   const setAutoDarkEnd = useCallback((autoDarkEnd) => update({ autoDarkEnd }), [update]);
   const setTimingMode = useCallback((timingMode) => update({ timingMode }), [update]);
+  const setDefaultFeedType = useCallback((defaultFeedType) => update({ defaultFeedType }), [update]);
+  const setColorTheme = useCallback((colorTheme) => update({ colorTheme }), [update]);
 
   // 'auto' needs to flip live as the clock crosses the window edge while the app
   // is sitting open, so tick a re-render every minute — but only then, since
@@ -110,6 +130,8 @@ export function SettingsProvider({ children }) {
         setAutoDarkStart,
         setAutoDarkEnd,
         setTimingMode,
+        setDefaultFeedType,
+        setColorTheme,
       }}
     >
       {children}

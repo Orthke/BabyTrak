@@ -277,6 +277,9 @@ ensureColumn('med_doses', 'caregiver_id', 'INTEGER REFERENCES caregivers(id)');
 ensureColumn('medications', 'category', "TEXT NOT NULL DEFAULT 'baby'");
 // Temperature reading method (added after the temperatures table shipped).
 ensureColumn('temperatures', 'method', "TEXT NOT NULL DEFAULT 'oral'");
+// Where a measurement was taken: 'home' | 'doctor'; null for rows from before
+// this was tracked.
+ensureColumn('measurements', 'source', 'TEXT');
 
 // Older databases created `medications.name` with a global UNIQUE constraint.
 // Rebuild the table without it so a name can live in both categories; the

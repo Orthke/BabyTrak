@@ -712,6 +712,7 @@ router.delete('/sleeps/:id', (req, res) => {
 
 const WEIGHT_UNITS = ['lb_oz', 'kg', 'g'];
 const HEIGHT_UNITS = ['in', 'cm'];
+const MEASUREMENT_SOURCES = ['home', 'doctor'];
 const numOrNull = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 const measurementFields = (b) => ({
@@ -720,6 +721,7 @@ const measurementFields = (b) => ({
   weight_unit: WEIGHT_UNITS.includes(b.weight_unit) ? b.weight_unit : 'lb_oz',
   height_cm: numOrNull(b.height_cm),
   height_unit: HEIGHT_UNITS.includes(b.height_unit) ? b.height_unit : 'in',
+  source: MEASUREMENT_SOURCES.includes(b.source) ? b.source : null,
   comment: b.comment ?? null,
 });
 
@@ -738,8 +740,8 @@ router.post('/measurements', (req, res) => {
   }
   const info = db
     .prepare(
-      `INSERT INTO measurements (baby_id, time, weight_grams, weight_unit, height_cm, height_unit, comment)
-       VALUES (@baby_id, @time, @weight_grams, @weight_unit, @height_cm, @height_unit, @comment)`
+      `INSERT INTO measurements (baby_id, time, weight_grams, weight_unit, height_cm, height_unit, source, comment)
+       VALUES (@baby_id, @time, @weight_grams, @weight_unit, @height_cm, @height_unit, @source, @comment)`
     )
     .run({ baby_id: baby, ...fields });
   ok(res, db.prepare('SELECT * FROM measurements WHERE id = ?').get(info.lastInsertRowid));
@@ -753,7 +755,7 @@ router.put('/measurements/:id', (req, res) => {
   const info = db
     .prepare(
       `UPDATE measurements SET time=@time, weight_grams=@weight_grams, weight_unit=@weight_unit,
-       height_cm=@height_cm, height_unit=@height_unit, comment=@comment WHERE id=@id`
+       height_cm=@height_cm, height_unit=@height_unit, source=@source, comment=@comment WHERE id=@id`
     )
     .run({ id: req.params.id, ...fields });
   if (info.changes === 0) return notFound(res);

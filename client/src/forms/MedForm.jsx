@@ -4,11 +4,13 @@ import { toLocalInput, fromLocalInput, nowLocalInput } from '../utils.js';
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 const UNITS = ['pills', 'mg', 'drops', 'ml'];
 const CUSTOM = '__custom__';
 
 export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const forCaregiver = !!caregiverId;
   const category = forCaregiver ? 'caregiver' : 'baby';
@@ -81,8 +83,8 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateMedDose(entry.id, payload);
-      else if (forCaregiver) await api.createCaregiverMedDose(payload, caregiverId);
-      else await api.createMedDose(payload, babyId);
+      else if (forCaregiver) celebrateEntry('med', await api.createCaregiverMedDose(payload, caregiverId), { caregiverId });
+      else celebrateEntry('med', await api.createMedDose(payload, babyId), { babyId });
       notify?.(isEdit ? 'Medication updated' : 'Medication saved');
       onSaved?.();
     } catch (e) {

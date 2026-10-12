@@ -7,6 +7,7 @@ import Timeline from './pages/Timeline.jsx';
 import BabySelector from './components/BabySelector.jsx';
 import BabyForm from './forms/BabyForm.jsx';
 import { useBaby } from './context/BabyContext.jsx';
+import { useSettings } from './context/SettingsContext.jsx';
 import { useToast } from './components/Toast.jsx';
 import { PlusCircleFill, GraphUp, ClockHistory, Calendar3, CupStraw } from './icons.jsx';
 
@@ -64,16 +65,16 @@ function Welcome() {
 
 export default function App() {
   const { loading, loadError, retry, babies, caregivers, selectedBaby } = useBaby();
+  const { colorTheme } = useSettings();
 
-  // Theme the whole app to the selected baby's gender.
+  // The one place data-theme is set: a color theme picked in Settings wins;
+  // on Default, the app takes the selected baby's gender accent instead.
   useEffect(() => {
     const g = selectedBaby?.gender;
-    if (g === 'boy' || g === 'girl') {
-      document.documentElement.dataset.theme = g;
-    } else {
-      delete document.documentElement.dataset.theme;
-    }
-  }, [selectedBaby]);
+    const theme = colorTheme !== 'default' ? colorTheme : g === 'boy' || g === 'girl' ? g : null;
+    if (theme) document.documentElement.dataset.theme = theme;
+    else delete document.documentElement.dataset.theme;
+  }, [selectedBaby, colorTheme]);
 
   if (loading) {
     return (

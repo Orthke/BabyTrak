@@ -12,6 +12,7 @@ import {
 } from '../utils.js';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 // Logs one end of a period: its start, or — days later — its end. Which one is
 // decided by `mode` ('start' | 'end') when the form is opened from the Track
@@ -21,6 +22,7 @@ import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
 // caregiver picks the day and whether it was the morning or the evening, which
 // is as much as can honestly be recalled about something noticed in passing.
 export default function PeriodForm({ onSaved, onCancel, notify, caregiverId, entry, mode }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEnd = mode === 'end' || entry?.kind === 'period_end';
   // In end mode `entry` is always the period being closed, so it's an edit only
   // once an end has already been recorded on it.
@@ -60,7 +62,7 @@ export default function PeriodForm({ onSaved, onCancel, notify, caregiverId, ent
       } else if (isEdit) {
         await api.updatePeriod(entry.id, { start_time: iso, start_half: half, comment: note });
       } else {
-        await api.createPeriod({ start_time: iso, start_half: half, comment: note }, caregiverId);
+        celebrateEntry('period', await api.createPeriod({ start_time: iso, start_half: half, comment: note }, caregiverId), { caregiverId });
       }
       notify?.(isEnd ? (isEdit ? 'Period end updated' : 'Period ended') : isEdit ? 'Period updated' : 'Period started');
       onSaved?.();

@@ -7,8 +7,10 @@ import { Stopwatch, Pencil } from '../icons.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
 export default function PumpForm({ onSaved, onCancel, notify, babyId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   // Editing an existing entry is always manual — a stopwatch can't run for a
   // pump that already happened. Only new entries follow the setting.
@@ -84,7 +86,7 @@ export default function PumpForm({ onSaved, onCancel, notify, babyId, entry }) {
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updatePump(entry.id, payload);
-      else await api.createPump(payload, babyId);
+      else celebrateEntry('pump', await api.createPump(payload, babyId), { babyId });
       notify?.(isEdit ? 'Pump updated' : 'Pump session saved');
       onSaved?.();
     } catch (e) {

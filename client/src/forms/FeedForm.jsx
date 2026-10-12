@@ -9,20 +9,22 @@ import { FEED_TYPE_ICONS } from '../icons.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
+import { useCelebrateEntry } from '../celebrations.js';
 
-const TYPES = [
+export const FEED_TYPES = [
   { key: 'breast', label: 'Breast' },
   { key: 'bottle', label: 'Bottle' },
   { key: 'both', label: 'Both' },
 ];
 
 export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
+  const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   // Editing an existing entry is always manual — a stopwatch can't run for a
   // feed that already happened. Only new entries follow the setting.
-  const { volumeUnit: defaultVolumeUnit, timingMode } = useSettings();
+  const { volumeUnit: defaultVolumeUnit, timingMode, defaultFeedType } = useSettings();
   const initialMode = isEdit ? 'manual' : timingMode;
-  const [type, setType] = useState(entry?.type ?? 'breast'); // 'breast' | 'bottle' | 'both'
+  const [type, setType] = useState(entry?.type ?? defaultFeedType); // 'breast' | 'bottle' | 'both'
   const [start, setStart] = useState(entry ? toLocalInput(entry.start_time) : nowLocalInput());
 
   // breast portion
@@ -125,7 +127,7 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateFeeding(entry.id, payload);
-      else await api.createFeeding(payload, babyId);
+      else celebrateEntry('feed', await api.createFeeding(payload, babyId), { babyId });
       notify?.(isEdit ? 'Feed updated' : 'Feed saved');
       onSaved?.();
     } catch (e) {
@@ -139,7 +141,7 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
       <div className="field">
         <label>What kind of feed?</label>
         <div className="segmented">
-          {TYPES.map((t) => {
+          {FEED_TYPES.map((t) => {
             const Icon = FEED_TYPE_ICONS[t.key];
             return (
               <button key={t.key} type="button" className={type === t.key ? 'active' : ''} onClick={() => setType(t.key)}>

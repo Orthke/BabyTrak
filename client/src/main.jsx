@@ -6,6 +6,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { ToastProvider } from './components/Toast.jsx';
 import { BabyProvider } from './context/BabyContext.jsx';
 import { SettingsProvider } from './context/SettingsContext.jsx';
+import { CelebrationProvider } from './components/Celebration.jsx';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -15,7 +16,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <ToastProvider>
           <SettingsProvider>
             <BabyProvider>
-              <App />
+              <CelebrationProvider>
+                <App />
+              </CelebrationProvider>
             </BabyProvider>
           </SettingsProvider>
         </ToastProvider>

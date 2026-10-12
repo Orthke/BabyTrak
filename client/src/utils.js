@@ -71,6 +71,64 @@ export const yesterdayStr = () => {
   return d.toLocaleDateString('en-CA');
 };
 
+// A logged volume (pump / bottle) in ml, or null if it has none.
+export function toMl(it) {
+  if (it.amount == null) return null;
+  if (it.unit === 'ml') return it.amount;
+  if (it.unit === 'oz') return it.amount * ML_PER_OZ;
+  return null;
+}
+
+// Shift a local 'YYYY-MM-DD' key by `delta` calendar days.
+function shiftDayKey(key, delta) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d + delta).toLocaleDateString('en-CA');
+}
+
+// Per-local-day bottle and pump volume totals (ml) from timeline items, plus the
+// first day anything was tracked — days before it aren't "zero" days, they're
+// just before the app was in use, so averages shouldn't count them.
+export function dailyVolumes(items) {
+  const byDay = new Map();
+  let firstDay = null;
+  for (const it of items) {
+    if (it.kind !== 'feed' && it.kind !== 'pump' && it.kind !== 'diaper') continue;
+    const key = new Date(it.when).toLocaleDateString('en-CA');
+    if (firstDay === null || key < firstDay) firstDay = key;
+    // Bottle volume comes from bottle + combo feeds; breast-only feeds have none.
+    if (it.kind === 'diaper' || (it.kind === 'feed' && it.type === 'breast')) continue;
+    const ml = toMl(it);
+    if (ml == null) continue;
+    const day = byDay.get(key) ?? { bottleMl: 0, pumpMl: 0 };
+    if (it.kind === 'pump') day.pumpMl += ml;
+    else day.bottleMl += ml;
+    byDay.set(key, day);
+  }
+  return { byDay, firstDay };
+}
+
+// 7-day rolling average of daily bottle/pump volume (ml) as of `dayKey`: the
+// 7 complete days ending on it. Today is still filling up, so for today the
+// window is the 7 days before it instead — otherwise the partial day would
+// drag the average down every morning. Clipped to when tracking began; null
+// when no complete day falls in the window.
+export function rollingVolumeAvg({ byDay, firstDay }, dayKey, windowDays = 7) {
+  if (!firstDay) return null;
+  const end = dayKey === todayStr() ? shiftDayKey(dayKey, -1) : dayKey;
+  let bottleMl = 0;
+  let pumpMl = 0;
+  let count = 0;
+  for (let i = 0; i < windowDays; i++) {
+    const key = shiftDayKey(end, -i);
+    if (key < firstDay) break;
+    const day = byDay.get(key);
+    bottleMl += day?.bottleMl ?? 0;
+    pumpMl += day?.pumpMl ?? 0;
+    count += 1;
+  }
+  return count ? { bottleMl: bottleMl / count, pumpMl: pumpMl / count } : null;
+}
+
 // The exact instants where the user's calendar days begin, for the window the
 // dashboard is asking about.
 //
@@ -433,6 +491,9 @@ export function measurementSummary(m, weightUnit = m.weight_unit, heightUnit = m
   const parts = [formatWeight(m.weight_grams, weightUnit), formatHeight(m.height_cm, heightUnit)].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }
+
+// Where a measurement was taken. Rows from before this was tracked have none.
+export const MEASUREMENT_SOURCE_LABELS = { home: 'Home', doctor: 'Doctor' };
 
 // Feeding sub-types (breast / bottle / both)
 export const FEED_TYPE_META = {
