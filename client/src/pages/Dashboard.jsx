@@ -335,6 +335,9 @@ function BabyDashboard() {
   // point, so they meet without a gap. -1 when the range has no today to mark
   // (Yesterday, a past date, or an all-time range whose last day isn't today).
   const todayIdx = daily.findIndex((d) => d.date === today);
+  // Stacked bars get too thin to read over a month or more; switch the
+  // per-day count charts to lines instead.
+  const countsAsLines = daily.length >= 30;
   const dailyVolume = daily.map((d, i) => {
     const bottle = convertVolume(d.bottleMl, 'ml', volumeUnit);
     const pump = convertVolume(d.pumpMl, 'ml', volumeUnit);
@@ -490,15 +493,27 @@ function BabyDashboard() {
           <div className="chart-card">
             <p className="chart-title">Feeds per day</p>
             <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={daily} margin={{ top: 4, right: 16, bottom: 0, left: -16 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                <XAxis dataKey="label" tick={axisTickBold} interval="preserveStartEnd" />
-                <YAxis allowDecimals={false} tick={axisTick} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
-                <Bar dataKey="breastCount" name="Breast" stackId="f" fill={COLORS.breast} radius={[0, 0, 0, 0]} />
-                <Bar dataKey="bottleCount" name="Bottle" stackId="f" fill={COLORS.bottle} radius={[6, 6, 0, 0]} />
-              </BarChart>
+              {countsAsLines ? (
+                <LineChart data={daily} margin={{ top: 4, right: 16, bottom: 0, left: -16 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="label" tick={axisTickBold} interval="preserveStartEnd" />
+                  <YAxis allowDecimals={false} tick={axisTick} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
+                  <Line type="monotone" dataKey="breastCount" name="Breast" stroke={COLORS.breast} strokeWidth={3} dot={false} />
+                  <Line type="monotone" dataKey="bottleCount" name="Bottle" stroke={COLORS.bottle} strokeWidth={3} dot={false} />
+                </LineChart>
+              ) : (
+                <BarChart data={daily} margin={{ top: 4, right: 16, bottom: 0, left: -16 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="label" tick={axisTickBold} interval="preserveStartEnd" />
+                  <YAxis allowDecimals={false} tick={axisTick} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
+                  <Bar dataKey="breastCount" name="Breast" stackId="f" fill={COLORS.breast} radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="bottleCount" name="Bottle" stackId="f" fill={COLORS.bottle} radius={[6, 6, 0, 0]} />
+                </BarChart>
+              )}
             </ResponsiveContainer>
           </div>
 
@@ -615,18 +630,32 @@ function BabyDashboard() {
           <div className="chart-card">
             <p className="chart-title">Diapers per day</p>
             <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={daily} margin={{ top: 4, right: 16, bottom: 0, left: -16 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                <XAxis dataKey="label" tick={axisTickBold} interval="preserveStartEnd" />
-                <YAxis allowDecimals={false} tick={axisTick} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
-                {/* Stacked on mutually exclusive buckets: a wet-and-dirty diaper is
-                    one diaper, so the stack height is the day's diaper count. */}
-                <Bar dataKey="diaperWetOnly" name="Wet" stackId="d" fill={COLORS.wet} radius={[0, 0, 0, 0]} />
-                <Bar dataKey="diaperDirtyOnly" name="Dirty" stackId="d" fill={COLORS.dirty} radius={[0, 0, 0, 0]} />
-                <Bar dataKey="diaperBoth" name="Wet & dirty" stackId="d" fill={COLORS.diaperBoth} radius={[6, 6, 0, 0]} />
-              </BarChart>
+              {countsAsLines ? (
+                <LineChart data={daily} margin={{ top: 4, right: 16, bottom: 0, left: -16 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="label" tick={axisTickBold} interval="preserveStartEnd" />
+                  <YAxis allowDecimals={false} tick={axisTick} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
+                  {/* Same mutually exclusive buckets as the stacked bars, one line each. */}
+                  <Line type="monotone" dataKey="diaperWetOnly" name="Wet" stroke={COLORS.wet} strokeWidth={3} dot={false} />
+                  <Line type="monotone" dataKey="diaperDirtyOnly" name="Dirty" stroke={COLORS.dirty} strokeWidth={3} dot={false} />
+                  <Line type="monotone" dataKey="diaperBoth" name="Wet & dirty" stroke={COLORS.diaperBoth} strokeWidth={3} dot={false} />
+                </LineChart>
+              ) : (
+                <BarChart data={daily} margin={{ top: 4, right: 16, bottom: 0, left: -16 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis dataKey="label" tick={axisTickBold} interval="preserveStartEnd" />
+                  <YAxis allowDecimals={false} tick={axisTick} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700 }} />
+                  {/* Stacked on mutually exclusive buckets: a wet-and-dirty diaper is
+                      one diaper, so the stack height is the day's diaper count. */}
+                  <Bar dataKey="diaperWetOnly" name="Wet" stackId="d" fill={COLORS.wet} radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="diaperDirtyOnly" name="Dirty" stackId="d" fill={COLORS.dirty} radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="diaperBoth" name="Wet & dirty" stackId="d" fill={COLORS.diaperBoth} radius={[6, 6, 0, 0]} />
+                </BarChart>
+              )}
             </ResponsiveContainer>
           </div>
 
