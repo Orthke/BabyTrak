@@ -4,7 +4,7 @@ const SettingsContext = createContext(null);
 const KEY = 'babytrak.settings';
 // { weightUnit: 'lb_oz'|'kg'|'g', volumeUnit: 'ml'|'oz',
 //   theme: 'light'|'dark'|'auto', autoDarkStart: 'HH:MM', autoDarkEnd: 'HH:MM',
-//   timingMode: 'timer'|'manual', defaultFeedType: 'breast'|'bottle'|'both',
+//   timingMode: 'timer'|'manual', defaultFeedType: 'breast'|'bottle'|'both'|'solid',
 //   colorTheme: one of COLOR_THEMES' ids }
 
 // Color themes, independent of light/dark — every one works in both. Each id
@@ -34,7 +34,7 @@ const WEIGHT_UNITS = ['lb_oz', 'kg', 'g'];
 const VOLUME_UNITS = ['ml', 'oz'];
 const THEMES = ['light', 'dark', 'auto'];
 const TIMING_MODES = ['timer', 'manual'];
-const FEED_TYPES = ['breast', 'bottle', 'both'];
+const FEED_TYPES = ['breast', 'bottle', 'both', 'solid'];
 const COLOR_THEME_IDS = COLOR_THEMES.map((t) => t.id);
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 

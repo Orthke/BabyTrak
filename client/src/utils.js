@@ -95,8 +95,8 @@ export function dailyVolumes(items) {
     if (it.kind !== 'feed' && it.kind !== 'pump' && it.kind !== 'diaper') continue;
     const key = new Date(it.when).toLocaleDateString('en-CA');
     if (firstDay === null || key < firstDay) firstDay = key;
-    // Bottle volume comes from bottle + combo feeds; breast-only feeds have none.
-    if (it.kind === 'diaper' || (it.kind === 'feed' && it.type === 'breast')) continue;
+    // Bottle volume comes from bottle + combo feeds; breast-only and solid feeds have none.
+    if (it.kind === 'diaper' || (it.kind === 'feed' && (it.type === 'breast' || it.type === 'solid'))) continue;
     const ml = toMl(it);
     if (ml == null) continue;
     const day = byDay.get(key) ?? { bottleMl: 0, pumpMl: 0 };
@@ -495,11 +495,12 @@ export function measurementSummary(m, weightUnit = m.weight_unit, heightUnit = m
 // Where a measurement was taken. Rows from before this was tracked have none.
 export const MEASUREMENT_SOURCE_LABELS = { home: 'Home', doctor: 'Doctor' };
 
-// Feeding sub-types (breast / bottle / both)
+// Feeding sub-types (breast / bottle / both / solid)
 export const FEED_TYPE_META = {
   breast: { label: 'Breast feed', color: 'var(--c-breast)' },
   bottle: { label: 'Bottle', color: 'var(--c-bottle)' },
   both: { label: 'Combo feed', color: 'var(--c-both)' },
+  solid: { label: 'Solids', color: 'var(--c-solid)' },
 };
 
 /* ----------------------- stool (dirty diaper) detail ----------------------- */

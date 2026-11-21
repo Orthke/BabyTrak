@@ -127,7 +127,9 @@ router.delete('/caregivers/:id', (req, res) => {
 });
 
 /* ------------------------------ feedings --------------------------- */
-// Unified: type 'breast' | 'bottle' | 'both'.
+// Unified: type 'breast' | 'bottle' | 'both' | 'solid'. Solid feeds only carry
+// `food` (what was eaten) and a time — no durations or volume.
+const FEED_TYPES = ['breast', 'bottle', 'both', 'solid'];
 
 router.get('/feedings', (req, res) => {
   const baby = babyScope(req);
@@ -139,11 +141,11 @@ router.post('/feedings', (req, res) => {
   const b = req.body;
   const baby = babyScope(req);
   if (!baby) return badRequest(res, 'baby_id is required');
-  const type = ['breast', 'bottle', 'both'].includes(b.type) ? b.type : 'breast';
+  const type = FEED_TYPES.includes(b.type) ? b.type : 'breast';
   const info = db
     .prepare(
-      `INSERT INTO feedings (baby_id, type, start_time, end_time, left_seconds, right_seconds, bottle_seconds, amount, unit, milk_type, comment)
-       VALUES (@baby_id, @type, @start_time, @end_time, @left_seconds, @right_seconds, @bottle_seconds, @amount, @unit, @milk_type, @comment)`
+      `INSERT INTO feedings (baby_id, type, start_time, end_time, left_seconds, right_seconds, bottle_seconds, amount, unit, milk_type, food, comment)
+       VALUES (@baby_id, @type, @start_time, @end_time, @left_seconds, @right_seconds, @bottle_seconds, @amount, @unit, @milk_type, @food, @comment)`
     )
     .run({
       baby_id: baby,
@@ -156,6 +158,7 @@ router.post('/feedings', (req, res) => {
       amount: b.amount ?? null,
       unit: b.unit ?? 'ml',
       milk_type: b.milk_type ?? 'breast',
+      food: type === 'solid' ? (b.food?.trim() || null) : null,
       comment: b.comment ?? null,
     });
   ok(res, db.prepare('SELECT * FROM feedings WHERE id = ?').get(info.lastInsertRowid));
@@ -163,12 +166,12 @@ router.post('/feedings', (req, res) => {
 
 router.put('/feedings/:id', (req, res) => {
   const b = req.body;
-  const type = ['breast', 'bottle', 'both'].includes(b.type) ? b.type : 'breast';
+  const type = FEED_TYPES.includes(b.type) ? b.type : 'breast';
   const info = db
     .prepare(
       `UPDATE feedings SET type=@type, start_time=@start_time, end_time=@end_time, left_seconds=@left_seconds,
        right_seconds=@right_seconds, bottle_seconds=@bottle_seconds, amount=@amount, unit=@unit,
-       milk_type=@milk_type, comment=@comment WHERE id=@id`
+       milk_type=@milk_type, food=@food, comment=@comment WHERE id=@id`
     )
     .run({
       id: req.params.id,
@@ -181,6 +184,7 @@ router.put('/feedings/:id', (req, res) => {
       amount: b.amount ?? null,
       unit: b.unit ?? 'ml',
       milk_type: b.milk_type ?? 'breast',
+      food: type === 'solid' ? (b.food?.trim() || null) : null,
       comment: b.comment ?? null,
     });
   if (info.changes === 0) return notFound(res);

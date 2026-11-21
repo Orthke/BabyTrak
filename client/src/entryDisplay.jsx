@@ -90,6 +90,9 @@ export function describe(item, unitPrefs = {}) {
     const nursing = `L ${formatDuration(item.left_seconds)} · R ${formatDuration(item.right_seconds)}`;
     const bottle = formatVolume(item.amount, item.unit, volumeUnit) ?? '';
     const bottleDur = item.bottle_seconds ? `${formatDuration(item.bottle_seconds)} · ` : '';
+    if (item.type === 'solid') {
+      return { title: `Solids · ${item.food || 'food n/a'}`, sub: 'Solid food' };
+    }
     if (item.type === 'bottle') {
       return { title: `Bottle · ${bottle}`, sub: `${bottleDur}${milk}` };
     }

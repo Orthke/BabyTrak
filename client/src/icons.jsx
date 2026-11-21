@@ -1,6 +1,7 @@
 // Central icon registry so icon choices live in one place and usage stays consistent.
 import {
   CupStraw,
+  ForkKnife,
   Cup,
   Droplet,
   DropletHalf,
@@ -101,6 +102,7 @@ export const FEED_TYPE_ICONS = {
   breast: Breast,
   bottle: CupStraw,
   both: Cup,
+  solid: ForkKnife,
 };
 
 // Diaper contents

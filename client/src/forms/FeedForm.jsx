@@ -15,6 +15,7 @@ export const FEED_TYPES = [
   { key: 'breast', label: 'Breast' },
   { key: 'bottle', label: 'Bottle' },
   { key: 'both', label: 'Both' },
+  { key: 'solid', label: 'Solid' },
 ];
 
 export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
@@ -24,7 +25,7 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
   // feed that already happened. Only new entries follow the setting.
   const { volumeUnit: defaultVolumeUnit, timingMode, defaultFeedType } = useSettings();
   const initialMode = isEdit ? 'manual' : timingMode;
-  const [type, setType] = useState(entry?.type ?? defaultFeedType); // 'breast' | 'bottle' | 'both'
+  const [type, setType] = useState(entry?.type ?? defaultFeedType); // 'breast' | 'bottle' | 'both' | 'solid'
   const [start, setStart] = useState(entry ? toLocalInput(entry.start_time) : nowLocalInput());
 
   // breast portion
@@ -36,6 +37,10 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
   const [unit, setUnit] = useState(entry?.unit ?? defaultVolumeUnit);
   const [bottleMode, setBottleMode] = useState(initialMode); // 'timer' | 'manual'
   const [bottleSeconds, setBottleSeconds] = useState(entry?.bottle_seconds ?? 0);
+
+  // solid portion: just what was eaten; the feed is logged at the start time
+  const [food, setFood] = useState(entry?.food ?? '');
+  const [pastFoods, setPastFoods] = useState([]);
 
   // shared
   const [milkType, setMilkType] = useState(entry?.milk_type ?? 'breast');
@@ -64,6 +69,28 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
     };
   }, [babyId]);
 
+  // Foods logged before, most recent first, so repeat foods are one tap away.
+  useEffect(() => {
+    if (babyId == null) return;
+    let cancelled = false;
+    api
+      .listFeedings(babyId)
+      .then((feeds) => {
+        if (cancelled) return;
+        const seen = new Map();
+        for (const f of feeds) {
+          const name = f.type === 'solid' ? f.food?.trim() : null;
+          if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
+        }
+        setPastFoods([...seen.values()]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [babyId]);
+
+  const isSolid = type === 'solid';
   const hasBreast = type === 'breast' || type === 'both';
   const hasBottle = type === 'bottle' || type === 'both';
 
@@ -99,11 +126,12 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
   // take); it shows as "Attempted to feed". Bottle still needs an amount.
   const breastOk = true;
   const bottleOk = !hasBottle || (amount !== '' && Number(amount) > 0);
-  const valid = breastOk && bottleOk;
+  const solidOk = !isSolid || food.trim() !== '';
+  const valid = breastOk && bottleOk && solidOk;
 
   const requestClose = useRequestClose();
   // Dirty = changed from how the form opened.
-  const sig = [type, start, sides.left, sides.right, amount, unit, bottleSeconds, milkType, comment].join('|');
+  const sig = [type, start, sides.left, sides.right, amount, unit, bottleSeconds, milkType, food, comment].join('|');
   const initialSig = useRef(sig);
   useDirty(sig !== initialSig.current);
 
@@ -124,6 +152,7 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
         amount: hasBottle && amount !== '' ? Number(amount) : null,
         unit,
         milk_type: milkType,
+        food: isSolid ? food.trim() : null,
         comment: comment.trim() || null,
       };
       if (isEdit) await api.updateFeeding(entry.id, payload);
@@ -153,7 +182,7 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
       </div>
 
       <div className="field">
-        <label>Start time</label>
+        <label>{isSolid ? 'Time' : 'Start time'}</label>
         <DateTimeField value={start} onChange={setStart} />
       </div>
 
@@ -294,17 +323,46 @@ export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
         </>
       )}
 
-      <div className="field">
-        <label>{hasBottle ? 'Bottle milk' : 'Milk type'}</label>
-        <div className="segmented">
-          <button type="button" className={milkType === 'breast' ? 'active' : ''} onClick={() => setMilkType('breast')}>
-            Breast milk
-          </button>
-          <button type="button" className={milkType === 'formula' ? 'active' : ''} onClick={() => setMilkType('formula')}>
-            Formula
-          </button>
+      {/* Solid portion */}
+      {isSolid && (
+        <div className="field">
+          <label>What was fed?</label>
+          <input
+            type="text"
+            list="past-foods"
+            value={food}
+            placeholder="e.g. mashed banana"
+            onChange={(e) => setFood(e.target.value)}
+          />
+          <datalist id="past-foods">
+            {pastFoods.map((f) => (
+              <option key={f} value={f} />
+            ))}
+          </datalist>
         </div>
-      </div>
+      )}
+
+      {!isSolid && (
+        <div className="field">
+          <label>{hasBottle ? 'Bottle milk' : 'Milk type'}</label>
+          <div className="segmented">
+            <button
+              type="button"
+              className={milkType === 'breast' ? 'active' : ''}
+              onClick={() => setMilkType('breast')}
+            >
+              Breast milk
+            </button>
+            <button
+              type="button"
+              className={milkType === 'formula' ? 'active' : ''}
+              onClick={() => setMilkType('formula')}
+            >
+              Formula
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="field">
         <label>Comment</label>

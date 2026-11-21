@@ -37,7 +37,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS feedings (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     baby_id      INTEGER REFERENCES babies(id),
-    type         TEXT NOT NULL DEFAULT 'breast',   -- 'breast' | 'bottle' | 'both'
+    type         TEXT NOT NULL DEFAULT 'breast',   -- 'breast' | 'bottle' | 'both' | 'solid'
     start_time   TEXT NOT NULL,
     end_time     TEXT,
     left_seconds  INTEGER NOT NULL DEFAULT 0,      -- breast portion
@@ -46,6 +46,7 @@ db.exec(`
     amount       REAL,                             -- bottle portion volume
     unit         TEXT NOT NULL DEFAULT 'ml',        -- 'ml' | 'oz'
     milk_type    TEXT NOT NULL DEFAULT 'breast',   -- 'breast' | 'formula'
+    food         TEXT,                             -- solid feeds: what was eaten
     comment      TEXT,
     created_at   TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -266,6 +267,7 @@ ensureColumn('diapers', 'stool_amount', 'TEXT');   // 'light' | 'medium' | 'heav
 ensureColumn('diapers', 'stool_color', 'TEXT');    // named swatch, e.g. 'yellow'
 ensureColumn('diapers', 'stool_texture', 'TEXT');  // 'runny' | 'seedy' | 'pasty' | 'mushy' | 'pebbles'
 ensureColumn('feedings', 'bottle_seconds', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('feedings', 'food', 'TEXT'); // solid feeds only
 // Babies created under the older weight/height-with-simple-unit schema.
 ensureColumn('babies', 'weight_grams', 'REAL');
 ensureColumn('babies', 'height_cm', 'REAL');
