@@ -6,7 +6,7 @@ import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
 import { useCelebrateEntry } from '../celebrations.js';
 
-const UNITS = ['pills', 'mg', 'drops', 'ml'];
+export const UNITS = ['pills', 'mg', 'drops', 'ml'];
 const CUSTOM = '__custom__';
 
 export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId, entry }) {
@@ -14,8 +14,10 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
   const isEdit = !!entry;
   const forCaregiver = !!caregiverId;
   const category = forCaregiver ? 'caregiver' : 'baby';
-  const [meds, setMeds] = useState([]); // catalog
+  const [meds, setMeds] = useState([]); // catalog, hidden ones included
   const [selected, setSelected] = useState('');
+  // The medication an edited dose was logged as, kept in the dropdown even if hidden.
+  const [entryMedId, setEntryMedId] = useState(null);
   const [customName, setCustomName] = useState(entry?.name ?? '');
   const [time, setTime] = useState(entry ? toLocalInput(entry.time) : nowLocalInput());
   const [amount, setAmount] = useState(entry?.amount != null ? String(entry.amount) : '');
@@ -27,11 +29,12 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
 
   useEffect(() => {
     api
-      .listMedications(category)
+      .listMedications(category, { includeHidden: true })
       .then((list) => {
         setMeds(list);
         if (isEdit) {
           const match = list.find((m) => m.name.toLowerCase() === entry.name.toLowerCase());
+          if (match) setEntryMedId(String(match.id));
           setSelected(match ? String(match.id) : CUSTOM);
           setReady(true);
         }
@@ -40,20 +43,33 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const syncUnitFromName = (nextName) => {
+  // Prefill the medication's default dose (set in Settings). Picking from the
+  // dropdown always takes it; a typed name only fills an empty amount.
+  const applyDefaults = (med, { keepAmount }) => {
+    if (med.default_unit && UNITS.includes(med.default_unit)) setUnit(med.default_unit);
+    if (med.default_amount != null && !(keepAmount && amount !== '')) setAmount(String(med.default_amount));
+  };
+
+  const syncFromName = (nextName) => {
     const match = meds.find((m) => m.name.toLowerCase() === nextName.trim().toLowerCase());
-    if (match?.default_unit && UNITS.includes(match.default_unit)) setUnit(match.default_unit);
+    if (match) applyDefaults(match, { keepAmount: true });
   };
 
   const onSelect = (value) => {
+    // Switching from one medication to another never carries the first one's
+    // dose over: the new one's default, or an empty amount.
+    const switching = selected !== '' && selected !== CUSTOM;
     setSelected(value);
     if (value === CUSTOM || value === '') return;
     const med = meds.find((m) => String(m.id) === value);
     if (med) {
       setCustomName(med.name);
-      syncUnitFromName(med.name);
+      if (switching && med.default_amount == null) setAmount('');
+      applyDefaults(med, { keepAmount: false });
     }
   };
+
+  const options = meds.filter((m) => !m.hidden || String(m.id) === entryMedId);
 
   const isCustom = selected === CUSTOM;
   const resolvedName = isCustom ? customName.trim() : meds.find((m) => String(m.id) === selected)?.name?.trim() ?? '';
@@ -74,7 +90,8 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
     if (!(await requestFutureConfirm([timeIso]))) return;
     setSaving(true);
     try {
-      await api.createMedication({ name: resolvedName, default_unit: unit, category });
+      // A hidden medication typed in again as a new one comes back to the list.
+      await api.createMedication({ name: resolvedName, default_unit: unit, category, unhide: isCustom });
       const payload = {
         name: resolvedName,
         amount: amount === '' ? null : Number(amount),
@@ -101,7 +118,7 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
           <option value="" disabled>
             Choose a medication…
           </option>
-          {meds.map((m) => (
+          {options.map((m) => (
             <option key={m.id} value={String(m.id)}>
               {m.name}
             </option>
@@ -118,7 +135,7 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
             value={customName}
             placeholder="e.g. Children's Benadryl"
             onChange={(e) => setCustomName(e.target.value)}
-            onBlur={() => syncUnitFromName(customName)}
+            onBlur={() => syncFromName(customName)}
             autoFocus
           />
         </div>

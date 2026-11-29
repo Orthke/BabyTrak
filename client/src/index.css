@@ -508,6 +508,21 @@ svg {
   margin-top: 2px;
 }
 
+/* Settings → Manage medications: a hidden medication stays listed, dimmed. */
+.baby-row.med-hidden {
+  border-style: dashed;
+}
+
+.baby-row.med-hidden .baby-row-main {
+  opacity: 0.6;
+}
+
+.med-hidden-tag {
+  cursor: default;
+  padding: 1px 7px;
+  font-size: 0.65rem;
+}
+
 /* Caregiver dashboard: per-medication dose breakdown */
 .med-breakdown {
   display: flex;

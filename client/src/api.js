@@ -88,9 +88,17 @@ export const api = {
   deleteDiaper: (id) => request(`/diapers/${id}`, { method: 'DELETE' }),
 
   // Medication catalog (dropdown options). category: 'baby' | 'caregiver'.
-  listMedications: (category) =>
-    request(`/medications${category ? `?category=${category}` : ''}`),
+  // includeHidden also returns the ones hidden from the dropdown (Settings).
+  listMedications: (category, { includeHidden = false } = {}) => {
+    const params = new URLSearchParams();
+    if (category) params.set('category', category);
+    if (includeHidden) params.set('includeHidden', '1');
+    const qs = params.toString();
+    return request(`/medications${qs ? `?${qs}` : ''}`);
+  },
   createMedication: (data) => request('/medications', { method: 'POST', body: JSON.stringify(data) }),
+  // { default_amount (null = none), default_unit, hidden }
+  updateMedication: (id, data) => request(`/medications/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteMedication: (id) => request(`/medications/${id}`, { method: 'DELETE' }),
 
   // Medication doses (logged events) — for a baby

@@ -324,12 +324,29 @@ const medUnit = (u) => (MED_UNITS.includes(u) ? u : 'ml');
 const medCategory = (c) => (c === 'caregiver' ? 'caregiver' : 'baby');
 
 // Optional ?category=baby|caregiver filters which suggestion list the catalog feeds.
+// Hidden medications are left out unless ?includeHidden=1 (Settings and the
+// dose form ask for them), and each row carries how often it was logged.
+const MED_SELECT = `
+  SELECT m.*,
+    (SELECT count(*) FROM med_doses d WHERE d.name = m.name COLLATE NOCASE
+       AND CASE m.category WHEN 'caregiver' THEN d.caregiver_id IS NOT NULL ELSE d.baby_id IS NOT NULL END) AS dose_count,
+    (SELECT max(d.time) FROM med_doses d WHERE d.name = m.name COLLATE NOCASE
+       AND CASE m.category WHEN 'caregiver' THEN d.caregiver_id IS NOT NULL ELSE d.baby_id IS NOT NULL END) AS last_dose_at
+  FROM medications m`;
+const MED_LIST_SQL = `${MED_SELECT}
+  WHERE (@category IS NULL OR m.category = @category) AND (@includeHidden = 1 OR m.hidden = 0)
+  ORDER BY m.name COLLATE NOCASE ASC, m.id ASC`;
+const MED_ONE_SQL = `${MED_SELECT} WHERE m.id = ?`;
+
 router.get('/medications', (req, res) => {
   const { category } = req.query;
-  if (category === 'baby' || category === 'caregiver') {
-    return ok(res, db.prepare('SELECT * FROM medications WHERE category = ? ORDER BY name COLLATE NOCASE ASC, id ASC').all(category));
-  }
-  ok(res, db.prepare('SELECT * FROM medications ORDER BY name COLLATE NOCASE ASC, id ASC').all());
+  ok(
+    res,
+    db.prepare(MED_LIST_SQL).all({
+      category: category === 'baby' || category === 'caregiver' ? category : null,
+      includeHidden: req.query.includeHidden === '1' ? 1 : 0,
+    })
+  );
 });
 
 router.post('/medications', (req, res) => {
@@ -339,14 +356,36 @@ router.post('/medications', (req, res) => {
   const category = medCategory(req.body?.category);
   // Reuse the existing catalog entry if this name already exists in the same
   // category (case-insensitive) so the dropdown doesn't accumulate duplicates.
+  // Typing a hidden one in again as a new medication (unhide) brings it back.
   const existing = db
     .prepare('SELECT * FROM medications WHERE name = ? COLLATE NOCASE AND category = ?')
     .get(name, category);
-  if (existing) return ok(res, existing);
+  if (existing) {
+    if (!existing.hidden || req.body?.unhide !== true) return ok(res, existing);
+    db.prepare('UPDATE medications SET hidden = 0 WHERE id = ?').run(existing.id);
+    return ok(res, db.prepare('SELECT * FROM medications WHERE id = ?').get(existing.id));
+  }
   const info = db
     .prepare('INSERT INTO medications (name, default_unit, category, is_custom) VALUES (?, ?, ?, 1)')
     .run(name, unit, category);
   ok(res, db.prepare('SELECT * FROM medications WHERE id = ?').get(info.lastInsertRowid));
+});
+
+// Settings: a medication's default dose (amount may be null for none) and
+// whether it is hidden from the dropdown.
+router.put('/medications/:id', (req, res) => {
+  const b = req.body || {};
+  const amount = b.default_amount == null || b.default_amount === '' ? null : Number(b.default_amount);
+  if (amount !== null && !(Number.isFinite(amount) && amount > 0 && amount <= 100000)) {
+    return badRequest(res, 'Default dose must be a number above zero');
+  }
+  if (!MED_UNITS.includes(b.default_unit)) return badRequest(res, 'Unknown unit');
+  if (typeof b.hidden !== 'boolean') return badRequest(res, 'hidden must be true or false');
+  const info = db
+    .prepare('UPDATE medications SET default_amount = ?, default_unit = ?, hidden = ? WHERE id = ?')
+    .run(amount, b.default_unit, b.hidden ? 1 : 0, req.params.id);
+  if (info.changes === 0) return notFound(res);
+  ok(res, db.prepare(MED_ONE_SQL).get(req.params.id));
 });
 
 // Remove a remembered medication from the catalog.

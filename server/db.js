@@ -84,7 +84,9 @@ db.exec(`
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     name         TEXT NOT NULL,
     default_unit TEXT NOT NULL DEFAULT 'ml',         -- 'pills' | 'mg' | 'drops' | 'ml'
+    default_amount REAL,                             -- dose prefilled when picked; null = none
     category     TEXT NOT NULL DEFAULT 'baby',       -- 'baby' | 'caregiver' (which dropdown it shows in)
+    hidden       INTEGER NOT NULL DEFAULT 0,         -- 1 = left out of the dropdown
     is_custom    INTEGER NOT NULL DEFAULT 0,
     created_at   TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -305,6 +307,12 @@ if (/UNIQUE/i.test(medSql)) {
     `);
   })();
 }
+
+// Managed from Settings: the dose prefilled when a medication is picked, and
+// hiding one-offs from the dropdown. Added after the rebuild above, which only
+// copies the original columns.
+ensureColumn('medications', 'default_amount', 'REAL');
+ensureColumn('medications', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
 
 // Fold the old split breast_feedings / bottle_feedings tables into `feedings`.
 // Runs once: the legacy tables are dropped afterward so it can't repeat.

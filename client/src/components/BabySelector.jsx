@@ -3,11 +3,12 @@ import Modal from './Modal.jsx';
 import BabyForm from '../forms/BabyForm.jsx';
 import CaregiverForm from '../forms/CaregiverForm.jsx';
 import SettingsPanel from './SettingsPanel.jsx';
+import MedicationsPanel from './MedicationsPanel.jsx';
 import { useBaby } from '../context/BabyContext.jsx';
 import { useToast } from './Toast.jsx';
 import { api } from '../api.js';
 import { formatAge, formatWeight, formatHeight, GENDER_META } from '../utils.js';
-import { GENDER_ICONS, CAREGIVER_ICON, ChevronDown, Pencil, Trash3, Check, Plus, PersonPlus, GearFill } from '../icons.jsx';
+import { GENDER_ICONS, CAREGIVER_ICON, ChevronDown, Pencil, Trash3, Check, Plus, PersonPlus, GearFill, CapsulePill } from '../icons.jsx';
 
 // Weight/height shown for a baby. Defaults to the profile (birth) values, but
 // callers can pass resolved values — e.g. the latest measurement for the
@@ -66,7 +67,7 @@ export default function BabySelector() {
   } = useBaby();
   const notify = useToast();
   const [open, setOpen] = useState(false);
-  // view: 'list' | 'add-baby' | 'add-caregiver' | 'settings' | { type, item }(edit)
+  // view: 'list' | 'add-baby' | 'add-caregiver' | 'settings' | 'medications' | { type, item }(edit)
   const [view, setView] = useState('list');
 
   // Latest measurements for the selected baby, so the pill shows current
@@ -143,6 +144,8 @@ export default function BabySelector() {
       <SelIcon size={20} />
     ) : view === 'settings' ? (
       <GearFill size={17} />
+    ) : view === 'medications' ? (
+      <CapsulePill size={18} />
     ) : view === 'add-caregiver' || editing?.type === 'caregiver' ? (
       <CAREGIVER_ICON size={18} />
     ) : (
@@ -157,6 +160,8 @@ export default function BabySelector() {
       ? 'Add caregiver'
       : view === 'settings'
       ? 'Settings'
+      : view === 'medications'
+      ? 'Medications'
       : `Edit ${editing.item.name}`;
 
   return (
@@ -270,7 +275,11 @@ export default function BabySelector() {
             </div>
           )}
 
-          {view === 'settings' && <SettingsPanel onBack={() => setView('list')} />}
+          {view === 'settings' && (
+            <SettingsPanel onBack={() => setView('list')} onManageMedications={() => setView('medications')} />
+          )}
+
+          {view === 'medications' && <MedicationsPanel notify={notify} onBack={() => setView('settings')} />}
 
           {view === 'add-baby' && (
             <BabyForm

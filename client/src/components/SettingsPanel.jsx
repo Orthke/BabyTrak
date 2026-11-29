@@ -1,11 +1,11 @@
 import { useSettings, COLOR_THEMES } from '../context/SettingsContext.jsx';
-import { MoonStars, Sun, ClockHistory, Stopwatch, Pencil, FEED_TYPE_ICONS } from '../icons.jsx';
+import { MoonStars, Sun, ClockHistory, Stopwatch, Pencil, CapsulePill, FEED_TYPE_ICONS } from '../icons.jsx';
 import { FEED_TYPES } from '../forms/FeedForm.jsx';
 
 // Global display-unit preferences: what charts, history, and new-entry forms
 // default to. Distinct from a baby's own weight_unit/height_unit (which just
 // remembers what that baby's profile was last entered in).
-export default function SettingsPanel({ onBack }) {
+export default function SettingsPanel({ onBack, onManageMedications }) {
   const {
     weightUnit,
     volumeUnit,
@@ -165,6 +165,10 @@ export default function SettingsPanel({ onBack }) {
       <p className="selector-empty" style={{ marginTop: 4 }}>
         Units apply to charts, history, and dashboards, and are preselected whenever you log a new entry.
       </p>
+
+      <button className="btn btn-ghost btn-add-row" onClick={onManageMedications}>
+        <CapsulePill size={16} /> Manage medications
+      </button>
 
       <button className="btn btn-ghost" onClick={onBack}>
         Back
