@@ -127,6 +127,7 @@ function tile(color) {
 function lastSummary(item, unitPrefs = {}) {
   switch (item.kind) {
     case 'feed': {
+      if (item.type === 'solid') return 'Solids';
       if (item.amount != null) return formatVolume(item.amount, item.unit, unitPrefs.volumeUnit ?? item.unit);
       const secs = (item.left_seconds || 0) + (item.right_seconds || 0);
       // A breast feed with no time logged is an attempt that didn't take.
