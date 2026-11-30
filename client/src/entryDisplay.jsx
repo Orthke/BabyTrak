@@ -181,22 +181,22 @@ export function describe(item, unitPrefs = {}) {
     title: 'Diaper',
     sub: (
       <>
-        {item.wet && (
+        {!!item.wet && (
           <span className="inline-ico">
             <WetIcon size={13} color="var(--c-wet)" /> Wet
           </span>
         )}
-        {item.dirty && (
+        {!!item.dirty && (
           <span className="inline-ico">
             <DirtyIcon size={12} color="var(--c-dirty)" /> Dirty
           </span>
         )}
-        {item.dirty && swatch && (
+        {!!item.dirty && swatch && (
           <span className="inline-ico">
             <span className="stool-dot" style={{ background: swatch.hex }} /> {swatch.label}
           </span>
         )}
-        {item.dirty && stoolBits.length > 0 && <span className="inline-ico">{stoolBits.join(' · ')}</span>}
+        {!!item.dirty && stoolBits.length > 0 && <span className="inline-ico">{stoolBits.join(' · ')}</span>}
         {!item.wet && !item.dirty && '—'}
       </>
     ),

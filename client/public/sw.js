@@ -53,3 +53,35 @@ self.addEventListener('fetch', (event) => {
     )
   );
 });
+
+// Push notifications (Settings → Notifications). The server sends
+// { title, body, tag, url }; a newer one with the same tag replaces the old.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data?.text() };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'BabyTrak', {
+      body: data.body || '',
+      tag: data.tag,
+      icon: '/icons/icon-192.png',
+      data: { url: data.url || '/' },
+    })
+  );
+});
+
+// Tapping a notification brings the open app forward, or opens it.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (open) return open.focus().then((w) => (w && w.url !== url ? w.navigate(url) : w));
+      return self.clients.openWindow(url);
+    })
+  );
+});

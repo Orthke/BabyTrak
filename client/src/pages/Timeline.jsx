@@ -18,6 +18,8 @@ const DAY_MS = 86400000;
 const DEFAULT_PPH = 48;
 const MIN_PPH = 24;
 const MAX_PPH = 200;
+const SETTLE_MS = 220; // the snap after a horizontal drag (matches .tl-settling)
+const FLICK_V = 0.35; // px/ms: a quick flick pages even when short
 // The zoom level persists across tab changes (and reloads) — view preference
 // only, so localStorage rather than the DB.
 const PPH_KEY = 'babytrak.timelinePph';
@@ -91,21 +93,51 @@ export default function Timeline() {
   const yFor = (ms) => (ms / DAY_MS) * dayHeight;
 
   // Which 5-day window is shown: 0 = ending today, negative = older windows.
-  // Swiping (or the arrows) shifts by a whole window; you can't page past today.
+  // The windows either side are rendered too, off screen, so a horizontal drag
+  // can pull them in under the finger (see the touch handlers below); letting
+  // go past a third of the width, or with a flick, pages to that window. You
+  // can't page past today.
   const [dayOffset, setDayOffset] = useState(0);
-  const [slideDir, setSlideDir] = useState(null); // 'older' | 'newer', for the enter animation
   const offsetRef = useRef(0);
   useEffect(() => {
     offsetRef.current = dayOffset;
   }, [dayOffset]);
 
-  const shift = useCallback((dir) => {
-    const cur = offsetRef.current;
-    const next = dir === 'newer' ? Math.min(0, cur + DAYS) : cur - DAYS;
-    if (next === cur) return;
-    setSlideDir(dir);
-    setDayOffset(next);
+  // The drag offset lives in a CSS variable on the scroller (--drag), set
+  // directly so following the finger never waits on a React render.
+  const settleRef = useRef(null); // pending page change after the settle animation
+  const setDrag = useCallback((px, animate) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.classList.toggle('tl-settling', !!animate);
+    el.style.setProperty('--drag', `${px}px`);
   }, []);
+  const pageWidth = () => scrollRef.current?.querySelector('.tl-days')?.offsetWidth ?? 0;
+
+  // Animate to the neighbouring window ('older' | 'newer'), or back to 0 (null),
+  // then swap the days in place so the strip is centred again.
+  const settle = useCallback(
+    (dir) => {
+      const cur = offsetRef.current;
+      const next = dir === 'newer' ? Math.min(0, cur + DAYS) : dir === 'older' ? cur - DAYS : cur;
+      if (next === cur) {
+        setDrag(0, true);
+        return;
+      }
+      const w = pageWidth();
+      setDrag(dir === 'older' ? w : -w, true);
+      clearTimeout(settleRef.current);
+      settleRef.current = setTimeout(() => setDayOffset(next), SETTLE_MS);
+    },
+    [setDrag]
+  );
+  const shift = settle; // the arrow buttons page the same way
+
+  // Once the new window has rendered, re-centre the strip without animating.
+  useLayoutEffect(() => {
+    setDrag(0, false);
+  }, [dayOffset, setDrag]);
+  useEffect(() => () => clearTimeout(settleRef.current), []);
 
   const isCaregiver = subjectType === 'caregiver';
   const caregiverId = selectedCaregiver?.id;
@@ -156,43 +188,68 @@ export default function Timeline() {
     };
 
     const g = { active: false, startDist: 0, startPph: DEFAULT_PPH, fraction: 0, midY: 0 };
-    const sw = { tracking: false, x: 0, y: 0 }; // one-finger horizontal swipe
-    const SWIPE_MIN = 55; // px of horizontal travel to page the window
+    // One-finger drag. Its direction is decided once it has moved a few px:
+    // vertical is left entirely to the browser's own scrolling, horizontal
+    // moves the days with the finger.
+    const d = { tracking: false, axis: null, x: 0, y: 0, dx: 0, lastX: 0, lastT: 0, v: 0 };
+    const LOCK_PX = 8;
 
-    const onTouchStart = (e) => {
-      if (e.touches.length === 1) {
-        sw.tracking = true;
-        sw.x = e.touches[0].clientX;
-        sw.y = e.touches[0].clientY;
-        return;
-      }
-      sw.tracking = false; // a second finger means pinch, not swipe
-      if (e.touches.length !== 2) return;
+    const startPinch = (touches) => {
       const rect = el.getBoundingClientRect();
-      g.midY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
-      g.startDist = distance(e.touches);
+      g.midY = (touches[0].clientY + touches[1].clientY) / 2 - rect.top;
+      g.startDist = distance(touches);
       g.startPph = pphRef.current;
       g.fraction = fractionAt(g.midY, g.startPph);
       g.active = true;
-      e.preventDefault();
+    };
+
+    const onTouchStart = (e) => {
+      if (e.touches.length === 1) {
+        Object.assign(d, { tracking: true, axis: null, dx: 0, v: 0 });
+        d.x = d.lastX = e.touches[0].clientX;
+        d.y = e.touches[0].clientY;
+        d.lastT = e.timeStamp;
+        return;
+      }
+      // A second finger means pinch: drop any horizontal drag back into place.
+      if (d.axis === 'x') setDrag(0, true);
+      d.tracking = false;
+      if (e.touches.length === 2) startPinch(e.touches);
     };
     const onTouchMove = (e) => {
-      if (!g.active || e.touches.length !== 2) return;
+      if (g.active) {
+        if (e.touches.length !== 2) return;
+        e.preventDefault(); // no page zoom
+        zoomTo(g.startPph * (distance(e.touches) / g.startDist), g.fraction, g.midY);
+        return;
+      }
+      if (!d.tracking || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - d.x;
+      if (!d.axis) {
+        const dy = t.clientY - d.y;
+        if (Math.abs(dx) < LOCK_PX && Math.abs(dy) < LOCK_PX) return;
+        d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      }
+      if (d.axis !== 'x') return;
       e.preventDefault();
-      zoomTo(g.startPph * (distance(e.touches) / g.startDist), g.fraction, g.midY);
+      // Past today there is nothing to show: drag with resistance, then spring back.
+      d.dx = offsetRef.current === 0 && dx < 0 ? dx * 0.25 : dx;
+      const dt = e.timeStamp - d.lastT;
+      if (dt > 0) d.v = (t.clientX - d.lastX) / dt;
+      d.lastX = t.clientX;
+      d.lastT = e.timeStamp;
+      setDrag(d.dx, false);
     };
     const onTouchEnd = (e) => {
       if (e.touches.length < 2) g.active = false;
-      // Commit a horizontal swipe once the last finger lifts: dominant, far enough.
-      if (sw.tracking && e.touches.length === 0) {
-        const t = e.changedTouches[0];
-        const dx = t.clientX - sw.x;
-        const dy = t.clientY - sw.y;
-        if (Math.abs(dx) > SWIPE_MIN && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          shift(dx > 0 ? 'older' : 'newer'); // drag right → older, left → newer
-        }
-      }
-      sw.tracking = false;
+      if (!d.tracking || e.touches.length > 0) return;
+      d.tracking = false;
+      if (d.axis !== 'x') return;
+      const w = pageWidth();
+      const flick = Math.abs(d.v) > FLICK_V && Math.abs(d.dx) > 20 && Math.sign(d.v) === Math.sign(d.dx);
+      if (Math.abs(d.dx) > w / 3 || flick) settle(d.dx > 0 ? 'older' : 'newer'); // drag right → older
+      else setDrag(0, true);
     };
     const onWheel = (e) => {
       if (!e.ctrlKey && !e.metaKey) return; // trackpad pinch surfaces as ctrl+wheel
@@ -202,7 +259,9 @@ export default function Timeline() {
       zoomTo(startPph * Math.exp(-e.deltaY * 0.01), fractionAt(y, startPph), y);
     };
 
-    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    // touchstart is passive so the browser can start a vertical scroll straight
+    // away; touchmove isn't, but returns at once unless dragging sideways or pinching.
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     el.addEventListener('touchend', onTouchEnd);
     el.addEventListener('touchcancel', onTouchEnd);
@@ -214,7 +273,7 @@ export default function Timeline() {
       el.removeEventListener('touchcancel', onTouchEnd);
       el.removeEventListener('wheel', onWheel);
     };
-  }, [items, shift]);
+  }, [items, settle, setDrag]);
 
   const onEdited = () => {
     setEditing(null);
@@ -230,13 +289,14 @@ export default function Timeline() {
   // the most recent day sits on the right.
   const windowEnd = new Date(todayStart);
   windowEnd.setDate(windowEnd.getDate() + dayOffset);
-  const days = Array.from({ length: DAYS }, (_, i) => {
+  // The shown window plus one either side, for dragging: 3 × DAYS columns.
+  const days = Array.from({ length: DAYS * 3 }, (_, i) => {
     const d = new Date(windowEnd);
-    d.setDate(d.getDate() - (DAYS - 1 - i));
+    d.setDate(d.getDate() - (DAYS * 2 - 1 - i));
     return d;
   });
   const fmtDay = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const rangeLabel = `${fmtDay(days[0])} – ${fmtDay(days[DAYS - 1])}`;
+  const rangeLabel = `${fmtDay(days[DAYS])} – ${fmtDay(days[DAYS * 2 - 1])}`;
 
   const shown = items.filter(showsItem);
   const hasAny = shown.length > 0;
@@ -332,6 +392,8 @@ export default function Timeline() {
       <div className="tl-scroll" ref={scrollRef}>
         <div className="tl-head">
           <div className="tl-gutter-head" />
+          <div className="tl-days">
+          <div className="tl-track">
           {days.map((d) => {
             const isToday = d.getTime() === todayStart.getTime();
             return (
@@ -341,13 +403,11 @@ export default function Timeline() {
               </div>
             );
           })}
+          </div>
+          </div>
         </div>
 
-        <div
-          key={dayOffset}
-          className={`tl-body ${slideDir === 'older' ? 'slide-older' : slideDir === 'newer' ? 'slide-newer' : ''}`}
-          style={{ height: dayHeight, '--ph': `${pph}px` }}
-        >
+        <div className="tl-body" style={{ height: dayHeight, '--ph': `${pph}px` }}>
           <div className="tl-gutter">
             {HOUR_MARKS.map((h) => (
               <span key={h} className="tl-hour" style={{ top: h * pph }}>
@@ -356,6 +416,8 @@ export default function Timeline() {
             ))}
           </div>
 
+          <div className="tl-days">
+          <div className="tl-track">
           {days.map((d) => {
             const dayStart = d.getTime();
             const dayEnd = dayStart + DAY_MS;
@@ -428,6 +490,8 @@ export default function Timeline() {
               </div>
             );
           })}
+          </div>
+          </div>
         </div>
       </div>
 

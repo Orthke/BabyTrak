@@ -159,4 +159,7 @@ export {
   CalendarRange,
   GearFill,
   Sun,
+  BellFill,
+  BellSlash,
+  Palette,
 } from 'react-bootstrap-icons';

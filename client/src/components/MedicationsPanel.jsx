@@ -18,10 +18,10 @@ function medSub(m) {
   return bits.join(' · ');
 }
 
-// Settings → Manage medications: every medication ever entered, with the dose
+// Settings → Medications: every medication ever entered, with the dose
 // that fills in when it's picked, and hiding the ones no longer used from the
 // dropdown (their logged doses stay in history).
-export default function MedicationsPanel({ onBack, notify }) {
+export default function MedicationsPanel({ notify }) {
   const [meds, setMeds] = useState(null);
   const [editing, setEditing] = useState(null); // the med being edited
   const [saving, setSaving] = useState(false);
@@ -77,7 +77,7 @@ export default function MedicationsPanel({ onBack, notify }) {
 
   return (
     <div>
-      <p className="selector-empty">
+      <p className="selector-empty" style={{ textAlign: 'left' }}>
         Set the dose that fills in when you pick a medication, or hide ones you no longer use. Hidden medications keep
         their history.
       </p>
@@ -122,10 +122,6 @@ export default function MedicationsPanel({ onBack, notify }) {
             </div>
           );
         })}
-
-      <button className="btn btn-ghost" onClick={onBack}>
-        Back
-      </button>
     </div>
   );
 }

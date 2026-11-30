@@ -1630,6 +1630,11 @@ input[type='time']::-webkit-datetime-edit {
   flex-shrink: 0;
 }
 
+.timeline-item .ti-ago {
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
 .inline-ico {
   display: inline-flex;
   align-items: center;
@@ -1885,6 +1890,13 @@ input[type='time']::-webkit-datetime-edit {
    the calendar spans edge to edge, and turn it into a flex column so the page
    itself never scrolls — only the calendar does. Bottom padding matches the
    fixed nav so nothing hides beneath it. */
+/* The timeline scrolls inside .tl-scroll, so the page itself must stay exactly
+   screen height: without this the app grows to the full day's height and the
+   whole page scrolls instead (header not sticky, no jump to "now"). */
+.app:has(.timeline-page) {
+  min-height: 0;
+}
+
 .app-main:has(.timeline-page) {
   display: flex;
   flex-direction: column;
@@ -1949,11 +1961,9 @@ input[type='time']::-webkit-datetime-edit {
 }
 
 /* Slide the columns (or the month grid) in from the side we're paging toward. */
-.tl-body.slide-older,
 .cal-grid.slide-older {
   animation: tl-slide-from-left 0.18s ease;
 }
-.tl-body.slide-newer,
 .cal-grid.slide-newer {
   animation: tl-slide-from-right 0.18s ease;
 }
@@ -1978,17 +1988,40 @@ input[type='time']::-webkit-datetime-edit {
   overflow: auto;
   border-top: 1px solid var(--c-border);
   background: var(--c-card);
-  /* Allow native one-finger vertical scroll; two-finger pinch is handled in JS
-     (which preventDefaults the browser's own zoom). */
+  /* Native one-finger vertical scroll; horizontal drags and two-finger pinch
+     are handled in Timeline.jsx. */
   touch-action: pan-y;
+  overscroll-behavior: contain;
+  --drag: 0px;
 }
 
 /* Sticky day-of-week row. Grid template is shared with .tl-body so the gutter
-   and the five day columns line up exactly. */
+   and the day area line up exactly. */
 .tl-head,
 .tl-body {
   display: grid;
-  grid-template-columns: 34px repeat(5, minmax(0, 1fr));
+  grid-template-columns: 34px minmax(0, 1fr);
+}
+
+/* The day area shows five columns, but its track holds fifteen: the previous
+   window, this one, and the next. The track sits one window left, and --drag
+   (set while dragging, in Timeline.jsx) moves the header and body together. */
+.tl-days {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.tl-track {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  width: 300%;
+  height: 100%;
+  transform: translateX(calc(-100% / 3 + var(--drag)));
+  will-change: transform;
+}
+
+.tl-settling .tl-track {
+  transition: transform 0.22s ease-out;
 }
 
 .tl-head {
@@ -2677,4 +2710,119 @@ input[type='time']::-webkit-datetime-edit {
   .celebration-card {
     animation: none;
   }
+}
+
+/* ------------------------------ settings ---------------------------- */
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.settings-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: -8px;
+  border-radius: 10px;
+  color: var(--c-text);
+}
+
+.settings-menu {
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  box-shadow: var(--surface-glow);
+  overflow: hidden;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  color: var(--c-text);
+  text-decoration: none;
+}
+
+.settings-row + .settings-row {
+  border-top: 1px solid var(--c-border);
+}
+
+.settings-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-row-label {
+  display: block;
+  font-weight: 700;
+}
+
+.settings-row-sub {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--c-muted);
+}
+
+.settings-row-chevron {
+  color: var(--c-muted);
+  flex-shrink: 0;
+}
+
+/* On/off switch (reminders, quiet hours). */
+.switch {
+  flex-shrink: 0;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  margin: 0 12px;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  background: var(--c-border);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.label-row .switch {
+  margin: 0;
+}
+
+.switch > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s;
+}
+
+.switch.on {
+  background: var(--c-primary-fill);
+}
+
+.switch.on > span {
+  transform: translateX(18px);
+}
+
+.reminder-preview {
+  font-size: 0.88rem;
+  color: var(--c-text);
+  background: var(--c-primary-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin: 0 0 14px;
 }

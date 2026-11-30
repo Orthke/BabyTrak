@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import routes from './routes.js';
 import db from './db.js';
+import { startReminders } from './reminders.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -36,12 +37,16 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`BabyTrak server running on http://0.0.0.0:${PORT}`);
 });
 
+// Reminder notifications (Settings → Notifications), checked every minute.
+const reminderTimer = startReminders();
+
 // On shutdown, fold the WAL back into the main .sqlite file and close cleanly.
 // Keeps the database in a single self-contained file between runs.
 let shuttingDown = false;
 function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
+  clearInterval(reminderTimer);
   try {
     db.pragma('wal_checkpoint(TRUNCATE)');
     db.close();

@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import db from './db.js';
+import { publicKey, sendPush } from './push.js';
+import { validateReminder, latestEntry, armedFor } from './reminders.js';
 
 const router = Router();
 
@@ -77,6 +79,7 @@ const deleteBaby = db.transaction((id) => {
   db.prepare('DELETE FROM temperatures WHERE baby_id = ?').run(id);
   db.prepare('DELETE FROM blood_pressures WHERE baby_id = ?').run(id);
   db.prepare('DELETE FROM blood_sugars WHERE baby_id = ?').run(id);
+  db.prepare("DELETE FROM reminders WHERE subject_type = 'baby' AND subject_id = ?").run(id);
   return db.prepare('DELETE FROM babies WHERE id = ?').run(id);
 });
 
@@ -111,6 +114,7 @@ router.put('/caregivers/:id', (req, res) => {
 // Deleting a caregiver removes their logged doses too.
 const deleteCaregiver = db.transaction((id) => {
   db.prepare('DELETE FROM med_doses WHERE caregiver_id = ?').run(id);
+  db.prepare("DELETE FROM reminders WHERE subject_type = 'caregiver' AND subject_id = ?").run(id);
   db.prepare('DELETE FROM temperatures WHERE caregiver_id = ?').run(id);
   db.prepare('DELETE FROM blood_pressures WHERE caregiver_id = ?').run(id);
   db.prepare('DELETE FROM blood_sugars WHERE caregiver_id = ?').run(id);
@@ -1681,6 +1685,119 @@ router.get('/caregiver-stats', (req, res) => {
   };
 
   ok(res, { days: win.all ? daily.length : win.days, daily, totals, byMed: byMedList, medSeries, period });
+});
+
+/* ------------------------- push notifications ---------------------- */
+// Each device that turns notifications on in Settings stores its push
+// subscription here. Endpoints are the push service's https URLs.
+
+const pushEndpoint = (v) => {
+  if (typeof v !== 'string' || v.length > 2000) return null;
+  try {
+    return new URL(v).protocol === 'https:' ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+router.get('/push/public-key', (req, res) => {
+  ok(res, { key: publicKey() });
+});
+
+router.put('/push/subscription', (req, res) => {
+  const sub = req.body?.subscription;
+  const endpoint = pushEndpoint(sub?.endpoint);
+  const { p256dh, auth } = sub?.keys || {};
+  if (!endpoint || typeof p256dh !== 'string' || typeof auth !== 'string') {
+    return badRequest(res, 'A push subscription is required');
+  }
+  // The page's own address; push services want it as the sender's contact.
+  const origin = pushEndpoint(req.get('origin')) ? req.get('origin') : null;
+  if (!origin) return badRequest(res, 'Notifications need the app opened over https');
+  db.prepare(
+    `INSERT INTO push_subscriptions (endpoint, p256dh, auth, origin, user_agent)
+     VALUES (@endpoint, @p256dh, @auth, @origin, @user_agent)
+     ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth,
+       origin = excluded.origin, user_agent = excluded.user_agent`
+  ).run({ endpoint, p256dh, auth, origin, user_agent: (req.get('user-agent') || '').slice(0, 300) || null });
+  ok(res, { subscribed: true });
+});
+
+router.delete('/push/subscription', (req, res) => {
+  const endpoint = pushEndpoint(req.body?.endpoint);
+  if (!endpoint) return badRequest(res, 'endpoint is required');
+  db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint);
+  ok(res, { deleted: true });
+});
+
+// Settings' "Send a test notification": to the device that asked only.
+router.post('/push/test', async (req, res) => {
+  const endpoint = pushEndpoint(req.body?.endpoint);
+  const sub = endpoint && db.prepare('SELECT * FROM push_subscriptions WHERE endpoint = ?').get(endpoint);
+  if (!sub) return res.status(404).json({ error: 'This device is not subscribed' });
+  try {
+    const result = await sendPush(
+      sub,
+      { title: 'BabyTrak', body: 'Notifications are working on this device.', tag: 'test', url: '/' },
+      { ttl: 60 }
+    );
+    if (result === 'gone') return res.status(410).json({ error: 'This device needs to turn notifications on again' });
+    ok(res, { sent: true });
+  } catch (err) {
+    console.error('push test failed', err?.statusCode, err?.body || err?.message);
+    res.status(502).json({ error: `The push service refused it (${err?.statusCode ?? 'no response'})` });
+  }
+});
+
+/* ----------------------------- reminders ---------------------------- */
+// Settings → Notifications. See reminders.js for how and when they are sent.
+
+const withStatus = (r) => {
+  const latest = latestEntry(r);
+  const table = r.subject_type === 'caregiver' ? 'caregivers' : 'babies';
+  return {
+    ...r,
+    enabled: !!r.enabled,
+    subject_name: db.prepare(`SELECT name FROM ${table} WHERE id = ?`).get(r.subject_id)?.name ?? null,
+    last_at: latest.at ?? null,
+    asleep: !!latest.asleep,
+  };
+};
+
+router.get('/reminders', (req, res) => {
+  ok(res, db.prepare('SELECT * FROM reminders ORDER BY created_at ASC, id ASC').all().map(withStatus));
+});
+
+router.post('/reminders', (req, res) => {
+  const { value, error } = validateReminder(req.body);
+  if (error) return badRequest(res, error);
+  const info = db
+    .prepare(
+      `INSERT INTO reminders (subject_type, subject_id, kind, filter, minutes, quiet_start, quiet_end, enabled, notified_for)
+       VALUES (@subject_type, @subject_id, @kind, @filter, @minutes, @quiet_start, @quiet_end, @enabled, @notified_for)`
+    )
+    .run({ ...value, notified_for: armedFor(value) });
+  ok(res, withStatus(db.prepare('SELECT * FROM reminders WHERE id = ?').get(info.lastInsertRowid)));
+});
+
+router.put('/reminders/:id', (req, res) => {
+  const { value, error } = validateReminder(req.body);
+  if (error) return badRequest(res, error);
+  const info = db
+    .prepare(
+      `UPDATE reminders SET subject_type=@subject_type, subject_id=@subject_id, kind=@kind, filter=@filter,
+         minutes=@minutes, quiet_start=@quiet_start, quiet_end=@quiet_end, enabled=@enabled, notified_for=@notified_for
+       WHERE id=@id`
+    )
+    .run({ ...value, notified_for: armedFor(value), id: req.params.id });
+  if (info.changes === 0) return notFound(res);
+  ok(res, withStatus(db.prepare('SELECT * FROM reminders WHERE id = ?').get(req.params.id)));
+});
+
+router.delete('/reminders/:id', (req, res) => {
+  const info = db.prepare('DELETE FROM reminders WHERE id = ?').run(req.params.id);
+  if (info.changes === 0) return notFound(res);
+  ok(res, { deleted: true });
 });
 
 export default router;

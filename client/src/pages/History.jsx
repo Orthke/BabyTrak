@@ -13,6 +13,7 @@ import {
   formatVolume,
   dailyVolumes,
   rollingVolumeAvg,
+  timeAgo,
 } from '../utils.js';
 import { useToast } from '../components/Toast.jsx';
 import { useBaby } from '../context/BabyContext.jsx';
@@ -41,6 +42,11 @@ function daysAgo(when) {
   today.setHours(0, 0, 0, 0);
   return Math.round((today - a) / 86400000);
 }
+
+// Today's entries also show how long ago they were ("2h 3m ago") under the
+// time. Not for a period start/end (logged by half day) or one set in the future.
+const showsAgo = (item) =>
+  !PERIOD_KINDS.includes(item.kind) && daysAgo(item.when) === 0 && new Date(item.when).getTime() <= Date.now();
 
 // ISO -> local 'YYYY-MM-DD', so a range picker's date-input values can be
 // compared against it lexically.
@@ -242,6 +248,12 @@ export default function History() {
   const [rangeOpen, setRangeOpen] = useState(false); // range-summary modal open?
   const [collapsed, setCollapsed] = useState(() => new Set()); // day keys the user collapsed
   const [shownOlder, setShownOlder] = useState(0); // how many >3-day-old days are revealed
+  // Re-render each minute so today's "2h 3m ago" stays current while open.
+  const [, setMinuteTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setMinuteTick((n) => n + 1), 60000);
+    return () => clearInterval(t);
+  }, []);
   const notify = useToast();
   const { subjectType, selectedId, selectedBaby, selectedCaregiver } = useBaby();
   const unitPrefs = useSettings();
@@ -405,7 +417,10 @@ export default function History() {
                         <div className="ti-sub">{sub}</div>
                         {item.comment && <div className="ti-comment">{item.comment}</div>}
                       </div>
-                      <div className="ti-time">{whenLabel(item)}</div>
+                      <div className="ti-time">
+                        {whenLabel(item)}
+                        {showsAgo(item) && <div className="ti-ago">{timeAgo(item.when)}</div>}
+                      </div>
                       <button
                         className="del-btn"
                         tabIndex={isCollapsed ? -1 : 0}

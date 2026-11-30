@@ -314,6 +314,45 @@ if (/UNIQUE/i.test(medSql)) {
 ensureColumn('medications', 'default_amount', 'REAL');
 ensureColumn('medications', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
 
+// Web push. The VAPID key pair identifies this server to the browsers' push
+// services; it is made once and kept here so it is backed up with everything
+// else (losing it means every device has to turn notifications on again).
+// One subscription per device that turned notifications on.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS push_vapid (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    public_key  TEXT NOT NULL,
+    private_key TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    endpoint    TEXT NOT NULL UNIQUE,
+    p256dh      TEXT NOT NULL,
+    auth        TEXT NOT NULL,
+    origin      TEXT NOT NULL,                     -- the site it was made on; the VAPID subject
+    user_agent  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  -- Reminders set in Settings → Notifications: "notify when it has been
+  -- <minutes> since the last <kind> for <subject>". Sent once per latest entry:
+  -- notified_for is the time of the entry the last reminder was about, so the
+  -- next one waits for something new to be logged.
+  CREATE TABLE IF NOT EXISTS reminders (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_type TEXT NOT NULL,                    -- 'baby' | 'caregiver'
+    subject_id   INTEGER NOT NULL,
+    kind         TEXT NOT NULL,                    -- 'feed' | 'sleep' | 'diaper' | 'pump' | 'med'
+    filter       TEXT,                             -- feed: 'milk'|'solid'; diaper: 'wet'|'dirty'; med: its name; null = any
+    minutes      INTEGER NOT NULL,
+    quiet_start  TEXT,                             -- 'HH:MM' local, both or neither
+    quiet_end    TEXT,
+    enabled      INTEGER NOT NULL DEFAULT 1,
+    notified_for TEXT,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+
 // Fold the old split breast_feedings / bottle_feedings tables into `feedings`.
 // Runs once: the legacy tables are dropped afterward so it can't repeat.
 if (tableExists('breast_feedings') || tableExists('bottle_feedings')) {

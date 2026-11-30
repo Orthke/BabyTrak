@@ -87,6 +87,20 @@ export const api = {
   updateDiaper: (id, data) => request(`/diapers/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteDiaper: (id) => request(`/diapers/${id}`, { method: 'DELETE' }),
 
+  // Push notifications (Settings → Notifications)
+  pushPublicKey: () => request('/push/public-key'),
+  savePushSubscription: (subscription) =>
+    request('/push/subscription', { method: 'PUT', body: JSON.stringify({ subscription }) }),
+  deletePushSubscription: (endpoint) =>
+    request('/push/subscription', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
+  testPush: (endpoint) => request('/push/test', { method: 'POST', body: JSON.stringify({ endpoint }) }),
+
+  // Reminders (Settings → Notifications)
+  listReminders: () => request('/reminders'),
+  createReminder: (data) => request('/reminders', { method: 'POST', body: JSON.stringify(data) }),
+  updateReminder: (id, data) => request(`/reminders/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteReminder: (id) => request(`/reminders/${id}`, { method: 'DELETE' }),
+
   // Medication catalog (dropdown options). category: 'baby' | 'caregiver'.
   // includeHidden also returns the ones hidden from the dropdown (Settings).
   listMedications: (category, { includeHidden = false } = {}) => {

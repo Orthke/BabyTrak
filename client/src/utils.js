@@ -192,6 +192,18 @@ export function timeAgo(iso) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
+// Whole calendar days (local) since an instant: "today", "yesterday", "3 days ago".
+// Counted by date, not by 24-hour periods, so last night at 11pm is "yesterday".
+export function daysAgo(iso, now = new Date()) {
+  const then = new Date(iso);
+  const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  // Rounded: a DST change makes one day 23 or 25 hours long.
+  const days = Math.round((startOf(now) - startOf(then)) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  return `${days} days ago`;
+}
+
 // For datetime-local inputs: ISO -> "YYYY-MM-DDTHH:mm" in local time
 export function toLocalInput(date = new Date()) {
   const d = new Date(date);

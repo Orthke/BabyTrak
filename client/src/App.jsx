@@ -4,12 +4,13 @@ import Track from './pages/Track.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import History from './pages/History.jsx';
 import Timeline from './pages/Timeline.jsx';
+import Settings from './pages/Settings.jsx';
 import BabySelector from './components/BabySelector.jsx';
 import BabyForm from './forms/BabyForm.jsx';
 import { useBaby } from './context/BabyContext.jsx';
 import { useSettings } from './context/SettingsContext.jsx';
 import { useToast } from './components/Toast.jsx';
-import { PlusCircleFill, GraphUp, ClockHistory, Calendar3, CupStraw } from './icons.jsx';
+import { PlusCircleFill, GraphUp, ClockHistory, Calendar3, CupStraw, GearFill } from './icons.jsx';
 
 function BottomNav() {
   const items = [
@@ -17,6 +18,7 @@ function BottomNav() {
     { to: '/dashboard', Icon: GraphUp, label: 'Dashboard' },
     { to: '/timeline', Icon: Calendar3, label: 'Timeline' },
     { to: '/history', Icon: ClockHistory, label: 'History' },
+    { to: '/settings', Icon: GearFill, label: 'Settings' },
   ];
   return (
     <nav className="bottom-nav">
@@ -125,6 +127,8 @@ export default function App() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/timeline" element={<Timeline />} />
           <Route path="/history" element={<History />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/:section" element={<Settings />} />
         </Routes>
       </main>
       <BottomNav />

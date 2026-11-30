@@ -12,6 +12,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { api, serverNow } from '../api.js';
 import {
   timeAgo,
+  daysAgo,
   formatMinutes,
   formatTime,
   measurementSummary,
@@ -268,7 +269,7 @@ function SortableTrackItem({ id, children }) {
   });
 }
 
-function OptionCard({ option, item, drag, onOpen, reordering, hidden, onToggleHide, unitPrefs }) {
+function OptionCard({ option, item, sub, drag, onOpen, reordering, hidden, onToggleHide, unitPrefs }) {
   const Icon = KIND_ICONS[option.kind];
   const summary = item && lastSummary(item, unitPrefs);
   return (
@@ -284,7 +285,7 @@ function OptionCard({ option, item, drag, onOpen, reordering, hidden, onToggleHi
       </span>
       <span className="track-main">
         <div className="label">{option.label}</div>
-        <div className="sub">{option.sub}</div>
+        <div className="sub">{sub ?? option.sub}</div>
       </span>
       {!reordering && (
         <span className="track-last">
@@ -308,6 +309,11 @@ function OptionCard({ option, item, drag, onOpen, reordering, hidden, onToggleHi
 export default function Track() {
   const [open, setOpen] = useState(null);
   const [last, setLast] = useState({}); // kind -> most recent entry
+  const [lastDirty, setLastDirty] = useState(null); // most recent dirty diaper
+  // On the Diaper card, only while the latest diaper was wet only: how long
+  // since the last dirty one (a dirty latest diaper already shows on the right).
+  const lastDirtySub =
+    last.diaper && last.diaper.wet && !last.diaper.dirty && lastDirty ? `Last dirty: ${daysAgo(lastDirty.when)}` : undefined;
   const notify = useToast();
   const celebrateEntry = useCelebrateEntry();
   const { subjectType, selectedBaby, selectedId, selectedCaregiver } = useBaby();
@@ -394,12 +400,14 @@ export default function Track() {
         const map = {};
         for (const it of items) if (!map[it.kind]) map[it.kind] = it;
         setLast(map);
+        setLastDirty(items.find((it) => it.kind === 'diaper' && it.dirty) ?? null);
       })
       .catch(() => {}); // non-critical: cards still work without the summary
   }, [isCaregiver, caregiverId, selectedId]);
 
   useEffect(() => {
     setLast({});
+    setLastDirty(null);
     loadLast();
   }, [loadLast]);
 
@@ -583,6 +591,7 @@ export default function Track() {
                     <OptionCard
                       option={OPTION_BY_KIND[kind]}
                       item={last[kind]}
+                      sub={kind === 'diaper' ? lastDirtySub : undefined}
                       drag={drag}
                       onOpen={() => setOpen(kind)}
                       reordering={showHandles}
