@@ -662,6 +662,7 @@ svg {
 }
 
 .track-btn {
+  position: relative; /* for .due-dot */
   display: flex;
   align-items: center;
   gap: 16px;
@@ -678,6 +679,20 @@ svg {
 
 .track-btn:active {
   border-color: var(--c-primary);
+}
+
+/* A reminder for this card is overdue (DueDot.jsx). The ring keeps it clear of
+   the icon tile it sits beside. */
+.due-dot {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c-danger);
+  box-shadow: 0 0 0 2px var(--c-card);
+  pointer-events: none;
 }
 
 /* The card currently being dragged to reorder. */
@@ -2825,4 +2840,16 @@ input[type='time']::-webkit-datetime-edit {
   border-radius: var(--radius-sm);
   padding: 10px 12px;
   margin: 0 0 14px;
+}
+
+/* Under the medication picker: when it was last given / when the next is OK. */
+.dose-status {
+  margin: 6px 2px 0;
+  font-size: 0.82rem;
+  color: var(--c-muted);
+}
+
+.dose-status.wait {
+  color: var(--c-danger);
+  font-weight: 600;
 }

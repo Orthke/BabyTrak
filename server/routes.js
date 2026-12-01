@@ -375,8 +375,8 @@ router.post('/medications', (req, res) => {
   ok(res, db.prepare('SELECT * FROM medications WHERE id = ?').get(info.lastInsertRowid));
 });
 
-// Settings: a medication's default dose (amount may be null for none) and
-// whether it is hidden from the dropdown.
+// Settings: a medication's default dose (amount may be null for none), whether
+// it is hidden from the dropdown, and its dose spacing (each null for no limit).
 router.put('/medications/:id', (req, res) => {
   const b = req.body || {};
   const amount = b.default_amount == null || b.default_amount === '' ? null : Number(b.default_amount);
@@ -385,9 +385,16 @@ router.put('/medications/:id', (req, res) => {
   }
   if (!MED_UNITS.includes(b.default_unit)) return badRequest(res, 'Unknown unit');
   if (typeof b.hidden !== 'boolean') return badRequest(res, 'hidden must be true or false');
+  const limit = (v, lo, hi) => (v == null || v === '' ? null : Number.isInteger(Number(v)) && v >= lo && v <= hi ? Number(v) : undefined);
+  const interval = limit(b.min_interval_minutes, 15, 7 * 24 * 60);
+  if (interval === undefined) return badRequest(res, 'Time between doses must be 15 minutes to 7 days');
+  const perDay = limit(b.max_per_day, 1, 48);
+  if (perDay === undefined) return badRequest(res, 'Doses per day must be 1 to 48');
   const info = db
-    .prepare('UPDATE medications SET default_amount = ?, default_unit = ?, hidden = ? WHERE id = ?')
-    .run(amount, b.default_unit, b.hidden ? 1 : 0, req.params.id);
+    .prepare(
+      'UPDATE medications SET default_amount = ?, default_unit = ?, hidden = ?, min_interval_minutes = ?, max_per_day = ? WHERE id = ?'
+    )
+    .run(amount, b.default_unit, b.hidden ? 1 : 0, interval, perDay, req.params.id);
   if (info.changes === 0) return notFound(res);
   ok(res, db.prepare(MED_ONE_SQL).get(req.params.id));
 });

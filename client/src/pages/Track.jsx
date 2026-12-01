@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   DndContext,
   closestCenter,
@@ -41,6 +42,7 @@ import ElapsedField from '../components/ElapsedField.jsx';
 import PeriodCard from '../components/PeriodCard.jsx';
 import DragHandle from '../components/DragHandle.jsx';
 import HideToggle from '../components/HideToggle.jsx';
+import DueDot from '../components/DueDot.jsx';
 import { useToast } from '../components/Toast.jsx';
 import { useBaby } from '../context/BabyContext.jsx';
 import { useSettings } from '../context/SettingsContext.jsx';
@@ -269,7 +271,7 @@ function SortableTrackItem({ id, children }) {
   });
 }
 
-function OptionCard({ option, item, sub, drag, onOpen, reordering, hidden, onToggleHide, unitPrefs }) {
+function OptionCard({ option, item, sub, due, drag, onOpen, reordering, hidden, onToggleHide, unitPrefs }) {
   const Icon = KIND_ICONS[option.kind];
   const summary = item && lastSummary(item, unitPrefs);
   return (
@@ -280,6 +282,7 @@ function OptionCard({ option, item, sub, drag, onOpen, reordering, hidden, onTog
       className={`track-btn ${drag.isDragging ? 'dragging' : ''} ${hidden ? 'card-hidden' : ''}`}
       onClick={drag.guardClick(onOpen)}
     >
+      {!reordering && <DueDot due={due} />}
       <span className="icon-tile" style={tile(option.color)}>
         <Icon size={24} />
       </span>
@@ -310,13 +313,16 @@ export default function Track() {
   const [open, setOpen] = useState(null);
   const [last, setLast] = useState({}); // kind -> most recent entry
   const [lastDirty, setLastDirty] = useState(null); // most recent dirty diaper
+  const [lastFor, setLastFor] = useState(null); // 'baby:1' once `last` is loaded for that subject
+  const [preset, setPreset] = useState(null); // { med, feedType } for a form opened from a reminder
+  const [reminders, setReminders] = useState([]); // Settings → Notifications, for the due dots
   // On the Diaper card, only while the latest diaper was wet only: how long
   // since the last dirty one (a dirty latest diaper already shows on the right).
   const lastDirtySub =
     last.diaper && last.diaper.wet && !last.diaper.dirty && lastDirty ? `Last dirty: ${daysAgo(lastDirty.when)}` : undefined;
   const notify = useToast();
   const celebrateEntry = useCelebrateEntry();
-  const { subjectType, selectedBaby, selectedId, selectedCaregiver } = useBaby();
+  const { subjectType, selectedBaby, selectedId, selectedCaregiver, babies, caregivers, selectBaby, selectCaregiver } = useBaby();
   const unitPrefs = useSettings();
 
   const isCaregiver = subjectType === 'caregiver';
@@ -401,8 +407,14 @@ export default function Track() {
         for (const it of items) if (!map[it.kind]) map[it.kind] = it;
         setLast(map);
         setLastDirty(items.find((it) => it.kind === 'diaper' && it.dirty) ?? null);
+        setLastFor(isCaregiver ? `caregiver:${caregiverId}` : `baby:${selectedId}`);
       })
       .catch(() => {}); // non-critical: cards still work without the summary
+    // Each reminder carries its latest entry (last_at), so it is reloaded with the cards.
+    api
+      .listReminders()
+      .then(setReminders)
+      .catch(() => {}); // non-critical: the cards just show no dots
   }, [isCaregiver, caregiverId, selectedId]);
 
   useEffect(() => {
@@ -410,6 +422,32 @@ export default function Track() {
     setLastDirty(null);
     loadLast();
   }, [loadLast]);
+
+  // Back from the background (a PWA can sit open for hours): reload, so the cards
+  // and due dots reflect anything logged on another phone meanwhile.
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && loadLast();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [loadLast]);
+
+  // A reminder comes due with no new data, so re-check the dots every minute.
+  const [, setMinuteTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setMinuteTick((n) => n + 1), 60000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Card kind -> this person's enabled reminders that are overdue: the same rule
+  // the server notifies on (reminders.js), minus quiet hours, which only hold
+  // back the notification.
+  const dueByKind = {};
+  const nowMs = serverNow();
+  for (const r of reminders) {
+    if (!r.enabled || !r.last_at || `${r.subject_type}:${r.subject_id}` !== lastFor) continue;
+    if (nowMs - Date.parse(r.last_at) < r.minutes * 60000) continue;
+    (dueByKind[r.kind] ??= []).push(r);
+  }
 
   // Sleep flows:
   //  - tapping the card opens a chooser (start a live timer, back-date a nap
@@ -535,6 +573,41 @@ export default function Track() {
   const SymptomIcon = KIND_ICONS.symptom;
 
   const active = options.find((o) => o.kind === open);
+
+  // Opened from a reminder notification: /?log=<kind>&subject=<type>:<id>
+  // [&med=<name>|&feed=solid]. Switch to that person, then open the form (for
+  // sleep, the nap chooser, unless a nap is already running).
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const log = searchParams.get('log');
+    if (!log) return;
+    const subject = searchParams.get('subject') || '';
+    const [type, rawId] = subject.split(':');
+    const id = Number(rawId);
+    const known = type === 'caregiver' ? caregivers.some((c) => c.id === id) : type === 'baby' && babies.some((b) => b.id === id);
+    const currentKey = isCaregiver ? `caregiver:${caregiverId}` : `baby:${selectedId}`;
+    if (known && subject !== currentKey) {
+      if (type === 'caregiver') selectCaregiver(id);
+      else selectBaby(id);
+      return; // runs again once switched
+    }
+    if (known && lastFor !== subject) return; // wait for that person's entries
+    setSearchParams({}, { replace: true });
+    if (log === 'sleep') {
+      if (!isCaregiver && !(last.sleep && !last.sleep.end_time)) {
+        setNapAgo(0);
+        setNapChoice('choose');
+      }
+      return;
+    }
+    if (!options.some((o) => o.kind === log)) return;
+    setPreset({ med: searchParams.get('med'), feedType: searchParams.get('feed') });
+    setOpen(log);
+  }, [searchParams, setSearchParams, babies, caregivers, isCaregiver, caregiverId, selectedId, selectBaby, selectCaregiver, lastFor, last, options]);
+
+  useEffect(() => {
+    if (!open) setPreset(null);
+  }, [open]);
   const ActiveIcon = active && KIND_ICONS[active.kind];
 
   return (
@@ -569,6 +642,7 @@ export default function Track() {
                       reordering={showHandles}
                       hidden={hidden.has('sleep')}
                       onToggleHide={() => toggleHide('sleep')}
+                      due={dueByKind.sleep}
                     />
                   )}
                 </SortableTrackItem>
@@ -592,6 +666,7 @@ export default function Track() {
                       option={OPTION_BY_KIND[kind]}
                       item={last[kind]}
                       sub={kind === 'diaper' ? lastDirtySub : undefined}
+                      due={dueByKind[kind]}
                       drag={drag}
                       onOpen={() => setOpen(kind)}
                       reordering={showHandles}
@@ -635,6 +710,8 @@ export default function Track() {
           <active.Form
             babyId={isCaregiver ? undefined : selectedId}
             caregiverId={isCaregiver ? selectedCaregiver?.id : undefined}
+            initialMed={open === 'med' ? preset?.med ?? undefined : undefined}
+            initialType={open === 'feed' ? preset?.feedType ?? undefined : undefined}
             notify={notify}
             onCancel={() => setOpen(null)}
             onSaved={() => {

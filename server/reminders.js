@@ -150,10 +150,19 @@ function whatText(r) {
   }
 }
 
+// Where tapping the notification goes: Track, switched to this person, with
+// the form for this kind open (see the ?log= handling in Track.jsx).
+export function reminderUrl(r) {
+  const q = new URLSearchParams({ log: r.kind, subject: `${r.subject_type}:${r.subject_id}` });
+  if (r.kind === 'med' && r.filter) q.set('med', r.filter);
+  if (r.kind === 'feed' && r.filter === 'solid') q.set('feed', 'solid');
+  return `/?${q}`;
+}
+
 export function reminderMessage(r, sinceMinutes, subjectName) {
   const span = formatSpan(sinceMinutes);
   const body = r.kind === 'sleep' ? `Awake for ${span}` : `${span} ${whatText(r)}`;
-  return { title: subjectName, body, tag: `reminder-${r.id}`, url: '/' };
+  return { title: subjectName, body, tag: `reminder-${r.id}`, url: reminderUrl(r) };
 }
 
 const subjectName = (r) =>

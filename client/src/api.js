@@ -111,7 +111,7 @@ export const api = {
     return request(`/medications${qs ? `?${qs}` : ''}`);
   },
   createMedication: (data) => request('/medications', { method: 'POST', body: JSON.stringify(data) }),
-  // { default_amount (null = none), default_unit, hidden }
+  // { default_amount (null = none), default_unit, hidden, min_interval_minutes, max_per_day }
   updateMedication: (id, data) => request(`/medications/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteMedication: (id) => request(`/medications/${id}`, { method: 'DELETE' }),
 

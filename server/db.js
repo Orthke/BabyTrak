@@ -87,6 +87,8 @@ db.exec(`
     default_amount REAL,                             -- dose prefilled when picked; null = none
     category     TEXT NOT NULL DEFAULT 'baby',       -- 'baby' | 'caregiver' (which dropdown it shows in)
     hidden       INTEGER NOT NULL DEFAULT 0,         -- 1 = left out of the dropdown
+    min_interval_minutes INTEGER,                    -- warn on a dose sooner than this after another; null = no limit
+    max_per_day  INTEGER,                            -- warn past this many doses in 24 hours; null = no limit
     is_custom    INTEGER NOT NULL DEFAULT 0,
     created_at   TEXT NOT NULL DEFAULT (datetime('now'))
   );
@@ -313,6 +315,10 @@ if (/UNIQUE/i.test(medSql)) {
 // copies the original columns.
 ensureColumn('medications', 'default_amount', 'REAL');
 ensureColumn('medications', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
+// Dose spacing, also from Settings: the dose form warns (never blocks) on a
+// dose too soon after another, or one too many in 24 hours.
+ensureColumn('medications', 'min_interval_minutes', 'INTEGER');
+ensureColumn('medications', 'max_per_day', 'INTEGER');
 
 // Web push. The VAPID key pair identifies this server to the browsers' push
 // services; it is made once and kept here so it is backed up with everything

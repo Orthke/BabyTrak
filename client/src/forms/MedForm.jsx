@@ -1,15 +1,26 @@
 import { useState, useEffect, useRef } from 'react';
 import { api } from '../api.js';
-import { toLocalInput, fromLocalInput, nowLocalInput } from '../utils.js';
+import { toLocalInput, fromLocalInput, nowLocalInput, formatTime, timeAgo } from '../utils.js';
 import DateTimeField from '../components/DateTimeField.jsx';
 import { useDirty, useRequestClose } from '../components/Modal.jsx';
 import { useFutureEntryConfirm } from '../components/useFutureEntryConfirm.jsx';
 import { useCelebrateEntry } from '../celebrations.js';
+import { useConfirm } from '../components/useConfirm.jsx';
+import { doseProblems, doseStatus, limitsText } from '../doseRules.js';
 
 export const UNITS = ['pills', 'mg', 'drops', 'ml'];
 const CUSTOM = '__custom__';
 
-export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId, entry }) {
+// "3:40 PM", with the day when it isn't today ("Tue 3:40 PM").
+function okAt(ms) {
+  const d = new Date(ms);
+  const time = formatTime(d.toISOString());
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
+}
+
+// initialMed: a medication name to start with (a reminder notification opens
+// the form this way).
+export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId, entry, initialMed }) {
   const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   const forCaregiver = !!caregiverId;
@@ -26,6 +37,14 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(!isEdit);
   const { requestFutureConfirm, futureConfirm } = useFutureEntryConfirm();
+  const { confirm, confirmDialog } = useConfirm();
+  const [doses, setDoses] = useState([]); // this person's logged doses, for the dose limits
+
+  useEffect(() => {
+    (forCaregiver ? api.listCaregiverMedDoses(caregiverId) : api.listMedDoses(babyId))
+      .then(setDoses)
+      .catch(() => {}); // only feeds the hints and warnings below
+  }, [forCaregiver, caregiverId, babyId]);
 
   useEffect(() => {
     api
@@ -37,6 +56,14 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
           if (match) setEntryMedId(String(match.id));
           setSelected(match ? String(match.id) : CUSTOM);
           setReady(true);
+        } else if (initialMed) {
+          const match = list.find((m) => !m.hidden && m.name.toLowerCase() === initialMed.toLowerCase());
+          if (match) {
+            setSelected(String(match.id));
+            setCustomName(match.name);
+            if (match.default_unit && UNITS.includes(match.default_unit)) setUnit(match.default_unit);
+            if (match.default_amount != null) setAmount(String(match.default_amount));
+          }
         }
       })
       .catch((e) => notify?.('Error: ' + e.message));
@@ -83,11 +110,26 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
   useDirty(ready && initialSig.current !== null && sig !== initialSig.current);
 
   const valid = resolvedName !== '';
+  const selectedMed = meds.find((m) => m.name.toLowerCase() === resolvedName.toLowerCase()) ?? null;
+  const status = selectedMed ? doseStatus(selectedMed, doses, Date.now(), entry?.id) : null;
 
   const save = async () => {
     if (!valid) return;
     const timeIso = fromLocalInput(time);
     if (!(await requestFutureConfirm([timeIso]))) return;
+    const problems = selectedMed ? doseProblems(selectedMed, doses, Date.parse(timeIso), entry?.id) : [];
+    if (
+      problems.length &&
+      !(await confirm({
+        title: `Outside the limits for ${selectedMed.name}`,
+        message: problems.join(' '),
+        confirmLabel: 'Save anyway',
+        cancelLabel: 'Go back',
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       // A hidden medication typed in again as a new one comes back to the list.
@@ -125,6 +167,12 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
           ))}
           <option value={CUSTOM}>+ Add new medication…</option>
         </select>
+        {status && (status.last !== null || status.nextOk) && (
+          <p className={`dose-status ${status.nextOk && !isEdit ? 'wait' : ''}`}>
+            {status.last !== null ? `Last given ${timeAgo(new Date(status.last).toISOString())}` : 'Not given yet'}
+            {status.nextOk ? ` · next dose OK after ${okAt(status.nextOk)}` : limitsText(selectedMed) ? ' · OK to give now' : ''}
+          </p>
+        )}
       </div>
 
       {isCustom && (
@@ -181,6 +229,7 @@ export default function MedForm({ onSaved, onCancel, notify, babyId, caregiverId
         Cancel
       </button>
       {futureConfirm}
+      {confirmDialog}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { formatDate, tile, KIND_META } from '../utils.js';
 import { UNITS } from '../forms/MedForm.jsx';
 import { CapsulePill, Eye, EyeSlash } from '../icons.jsx';
+import { limitsText } from '../doseRules.js';
 
 const GROUPS = [
   { category: 'baby', label: 'Baby medications' },
@@ -13,6 +14,8 @@ const doseText = (m) => (m.default_amount != null ? `${m.default_amount} ${m.def
 
 function medSub(m) {
   const bits = [doseText(m)];
+  const limits = limitsText(m);
+  if (limits) bits.push(limits);
   bits.push(m.dose_count === 1 ? '1 dose' : `${m.dose_count} doses`);
   if (m.last_dose_at) bits.push(`last ${formatDate(m.last_dose_at)}`);
   return bits.join(' · ');
@@ -41,6 +44,8 @@ export default function MedicationsPanel({ notify }) {
         default_amount: med.default_amount,
         default_unit: med.default_unit,
         hidden: !!med.hidden,
+        min_interval_minutes: med.min_interval_minutes ?? null,
+        max_per_day: med.max_per_day ?? null,
         ...changes,
       });
       setMeds((list) => list.map((m) => (m.id === updated.id ? updated : m)));
@@ -130,9 +135,17 @@ function MedicationEditor({ med, saving, onSave, onCancel }) {
   const [amount, setAmount] = useState(med.default_amount != null ? String(med.default_amount) : '');
   const [unit, setUnit] = useState(UNITS.includes(med.default_unit) ? med.default_unit : 'ml');
   const [hidden, setHidden] = useState(!!med.hidden);
+  const [intervalHours, setIntervalHours] = useState(med.min_interval_minutes ? String(med.min_interval_minutes / 60) : '');
+  const [perDay, setPerDay] = useState(med.max_per_day ? String(med.max_per_day) : '');
 
   const amountValue = amount.trim() === '' ? null : Number(amount);
-  const valid = amountValue === null || (Number.isFinite(amountValue) && amountValue > 0);
+  const amountValid = amountValue === null || (Number.isFinite(amountValue) && amountValue > 0);
+  // Hours between doses, to the minute; 15 minutes to 7 days.
+  const intervalMinutes = intervalHours.trim() === '' ? null : Math.round(Number(intervalHours) * 60);
+  const intervalValid = intervalMinutes === null || (Number.isFinite(intervalMinutes) && intervalMinutes >= 15 && intervalMinutes <= 10080);
+  const perDayValue = perDay.trim() === '' ? null : Number(perDay);
+  const perDayValid = perDayValue === null || (Number.isInteger(perDayValue) && perDayValue >= 1 && perDayValue <= 48);
+  const valid = amountValid && intervalValid && perDayValid;
 
   return (
     <div>
@@ -160,9 +173,48 @@ function MedicationEditor({ med, saving, onSave, onCancel }) {
           </div>
         </div>
         <p className="selector-empty" style={{ marginTop: 6, marginBottom: 0 }}>
-          {valid
+          {amountValid
             ? 'Fills in when you pick this medication. You can still change it on any dose. Leave it empty for none.'
             : 'Enter a dose above zero, or leave it empty.'}
+        </p>
+      </div>
+
+      <div className="field">
+        <label>Dose limits</label>
+        <div className="row">
+          <div className="suffix-input">
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              value={intervalHours}
+              placeholder="No minimum"
+              onChange={(e) => setIntervalHours(e.target.value)}
+              aria-label="Hours between doses"
+            />
+            <span className="suffix">h apart</span>
+          </div>
+          <div className="suffix-input">
+            <input
+              type="number"
+              min="1"
+              step="1"
+              inputMode="numeric"
+              value={perDay}
+              placeholder="No max"
+              onChange={(e) => setPerDay(e.target.value)}
+              aria-label="Doses per 24 hours"
+            />
+            <span className="suffix">/ day</span>
+          </div>
+        </div>
+        <p className="selector-empty" style={{ marginTop: 6, marginBottom: 0, textAlign: 'left' }}>
+          {!intervalValid
+            ? 'Hours apart: between 0.25 and 168.'
+            : !perDayValid
+            ? 'Doses a day: a whole number from 1 to 48.'
+            : 'The dose form shows when the next dose is OK, and asks before saving one too soon or one too many in 24 hours. Check the label or ask your doctor. Leave empty for no limit.'}
         </p>
       </div>
 
@@ -186,7 +238,15 @@ function MedicationEditor({ med, saving, onSave, onCancel }) {
       <button
         className="btn btn-primary"
         disabled={saving || !valid}
-        onClick={() => onSave({ default_amount: amountValue, default_unit: unit, hidden })}
+        onClick={() =>
+          onSave({
+            default_amount: amountValue,
+            default_unit: unit,
+            hidden,
+            min_interval_minutes: intervalMinutes,
+            max_per_day: perDayValue,
+          })
+        }
       >
         {saving ? 'Saving…' : 'Save'}
       </button>

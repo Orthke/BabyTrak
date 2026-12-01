@@ -18,14 +18,16 @@ export const FEED_TYPES = [
   { key: 'solid', label: 'Solid' },
 ];
 
-export default function FeedForm({ onSaved, onCancel, notify, babyId, entry }) {
+// initialType: the feed type to start on instead of the default (a reminder
+// about solids opens the form this way).
+export default function FeedForm({ onSaved, onCancel, notify, babyId, entry, initialType }) {
   const celebrateEntry = useCelebrateEntry();
   const isEdit = !!entry;
   // Editing an existing entry is always manual — a stopwatch can't run for a
   // feed that already happened. Only new entries follow the setting.
   const { volumeUnit: defaultVolumeUnit, timingMode, defaultFeedType } = useSettings();
   const initialMode = isEdit ? 'manual' : timingMode;
-  const [type, setType] = useState(entry?.type ?? defaultFeedType); // 'breast' | 'bottle' | 'both' | 'solid'
+  const [type, setType] = useState(entry?.type ?? initialType ?? defaultFeedType); // 'breast' | 'bottle' | 'both' | 'solid'
   const [start, setStart] = useState(entry ? toLocalInput(entry.start_time) : nowLocalInput());
 
   // breast portion

@@ -4,6 +4,7 @@ import { serverNow } from '../api.js';
 import { KIND_ICONS, PauseFill, PlayFill, StopFill } from '../icons.jsx';
 import DragHandle from './DragHandle.jsx';
 import HideToggle from './HideToggle.jsx';
+import DueDot from './DueDot.jsx';
 
 const MoonIcon = KIND_ICONS.sleep;
 const COLOR = 'var(--c-sleep)';
@@ -16,7 +17,7 @@ function tile() {
 // timeline): if it has no end_time the baby is currently napping and the elapsed
 // time ticks up from start_time; otherwise it shows the last completed nap.
 // `drag` carries the dnd-kit sortable props so the card can be reordered.
-export default function SleepCard({ sleep, onStart, onPause, onResume, onStop, pausedAt, busy, drag, reordering, hidden, onToggleHide }) {
+export default function SleepCard({ sleep, onStart, onPause, onResume, onStop, pausedAt, busy, drag, reordering, hidden, onToggleHide, due }) {
   const active = !!sleep && !sleep.end_time;
   const paused = active && !!pausedAt;
   const nowMs = paused ? Date.parse(pausedAt) : serverNow();
@@ -86,6 +87,7 @@ export default function SleepCard({ sleep, onStart, onPause, onResume, onStop, p
       onClick={guard(onStart)}
       disabled={busy}
     >
+      {!reordering && <DueDot due={due} />}
       <span className="icon-tile" style={tile()}>
         <MoonIcon size={24} />
       </span>

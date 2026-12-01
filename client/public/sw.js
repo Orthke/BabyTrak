@@ -80,8 +80,12 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
-      if (open) return open.focus().then((w) => (w && w.url !== url ? w.navigate(url) : w));
-      return self.clients.openWindow(url);
+      if (!open) return self.clients.openWindow(url);
+      // Navigating the open app reloads it on the reminder's form.
+      return open
+        .focus()
+        .then((w) => (w ?? open).navigate(url))
+        .catch(() => self.clients.openWindow(url));
     })
   );
 });
